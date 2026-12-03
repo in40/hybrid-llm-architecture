@@ -1,0 +1,46 @@
+{
+  "frozen_utc": "2026-12-03T10:23:01.060221+00:00",
+  "vb_final_sha256": "3e0d46fb4767d3a2579ade5c9ec9aabb997be30e0f831c78d57fde38e87fd326",
+  "n_items": 428,
+  "per_cell": {
+    "applicability/long": 50,
+    "applicability/short": 58,
+    "condition/long": 52,
+    "condition/short": 63,
+    "contradiction/long": 50,
+    "contradiction/short": 56,
+    "obligations/long": 49,
+    "obligations/short": 50
+  },
+  "quota_shortfall": {
+    "obligations/long": 49
+  },
+  "double_annotation": {
+    "pairs": 73,
+    "kappa_decision": 0.0943,
+    "primary": "Сорокин Александр",
+    "second": "Сорокина Ирина",
+    "target": ">=0.6",
+    "met": false,
+    "n_disagreements": 15,
+    "disagreement_ids": [
+      "VB-APPL-consultant.ru-8a6aa54c-000",
+      "VB-APPL-minjust.gov.ru-3c8e903b-012",
+      "VB-APPL-minjust.gov.ru-cd322da5-002",
+      "VB-APPL-ppt.ru-42877976-001",
+      "VB-APPL-ppt.ru-6730e5cc-003",
+      "VB-COND-consultant.ru-0301fdb1-003",
+      "VB-COND-consultant.ru-1137046b-000",
+      "VB-COND-consultant.ru-7eb4368d-013",
+      "VB-COND-minjust.gov.ru-cd322da5-001",
+      "VB-COND-ppt.ru-02c717e5-001",
+      "VB-CONT-minjust.gov.ru-cd322da5-000",
+      "VB-CONT-minjust.gov.ru-cd322da5-015",
+      "VB-CONT-ppt.ru-609eb4d5-002",
+      "VB-CONT-ppt.ru-6730e5cc-002",
+      "VB-OBLI-consultant.ru-57add1cc-003"
+    ],
+    "adjudication": "first-pass kappa below target: second annotator accepted 111/112 without applying QC-guide defect classes (news-page/menu fragments, headerless registry columns, banner-source obligations, action-not-obligation). All 15 disagreements (primary=reject, second=accept) adjudicated per QC-guide: primary upheld, cards excluded from vb_final. No second wave (resource constraint); kappa NOT met - documented deviation."
+  },
+  "note": "benchmark assembled post-primary-results (documented deviation); frozen before any A1 V-B scoring"
+}

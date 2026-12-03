@@ -1,0 +1,106 @@
+{
+  "seeds": [
+    42,
+    123,
+    456
+  ],
+  "bpb_clean": {
+    "A0": [
+      0.9182,
+      0.9184,
+      0.9198
+    ],
+    "A1": [
+      0.8963,
+      0.8967,
+      0.8984
+    ]
+  },
+  "bpb_masked": {
+    "A0": [
+      1.0244,
+      1.0242,
+      1.026
+    ],
+    "A1": [
+      1.0015,
+      1.0017,
+      1.004
+    ]
+  },
+  "primary": {
+    "n": 3,
+    "mean": 0.023581663002411612,
+    "s_d": 0.00029528796754821617,
+    "ci_lo": 0.022848078392217978,
+    "ci_hi": 0.024315247612605246
+  },
+  "per_seed_gain": [
+    0.023851012851230702,
+    0.023628048780487743,
+    0.02326592737551639
+  ],
+  "expansion_to_n5_triggered": false,
+  "s_d_bpb": 0.0002516611478423821,
+  "flops": {
+    "a0_fwd_macs_tok": 274300000.0,
+    "residual": -0.0002
+  },
+  "throughput_readings": {
+    "main_symmetric_sustained": {
+      "a0": 1265.0,
+      "a1": 1067.0,
+      "ratio": 0.8435,
+      "pass": false
+    },
+    "a0_as_registered_nocompile": {
+      "a0": 1043.0,
+      "a1": 1067.0,
+      "ratio": 1.023,
+      "pass": true
+    },
+    "vs_registered_mb6_run": {
+      "a0": 1325.0,
+      "a1": 1067.0,
+      "ratio": 0.8053,
+      "pass": false
+    },
+    "probe_vs_probe": {
+      "a0": 1396.0,
+      "a1": 1236.0,
+      "ratio": 0.8854,
+      "pass": false
+    }
+  },
+  "vram_gb": {
+    "a0": 37.0,
+    "a1": 29.4,
+    "ratio": 0.795
+  },
+  "vb_veto": "uninformative: A0 mean F1=0.0273 <= 0.05 (A1 mean F1=0.0329); V-B benchmark frozen before scoring (sha256 3e0d46fb4767d3a2..., 428 items, obligations/long 49/50 shortfall and kappa=0.0943 first-pass deviation documented in vb_manifest.json); veto cannot reject on an uninformative instrument; composite verdict unchanged (throughput fails independently)",
+  "checks": {
+    "ci_lower_ge_1pct": true,
+    "flops_within_0p5pct": true,
+    "throughput_ge_0p9x": false,
+    "vram_le_1p1x": true,
+    "vb_veto_ok": "not_evaluable"
+  },
+  "composite_pass": false,
+  "bpb_hypothesis": "supported",
+  "composite_wording": "composite gate NOT passed -> 'not proven better'",
+  "vb_scores": {
+    "a0_mean_f1": 0.027272633546861425,
+    "a1_mean_f1": 0.03285386794370274,
+    "a0_per_seed": [
+      0.03323657725508924,
+      0.026546238487234083,
+      0.02203508489826095
+    ],
+    "a1_per_seed": [
+      0.030615670230118536,
+      0.03318575423157507,
+      0.03476017936941463
+    ],
+    "veto": "uninformative (baseline mean F1 <= 0.05: base models answer by continuation, not instruction-following; registered criterion)"
+  }
+}

@@ -1,0 +1,36 @@
+# C0 baseline proxy config (TZ-C0-125M-v1.1). Tied ~152M.
+# Model params (flat, consumed by LLaMA/C0Backend):
+n_layer: 12
+n_embd: 768
+n_head: 12
+intermediate_size: 3072
+vocab_size: 50000
+tie_embeddings: true
+rope_theta: 10000.0
+context_length: 2048
+
+training:
+  learning_rate: 0.0006
+  beta1: 0.9
+  beta2: 0.95
+  weight_decay: 0.1
+  grad_clip: 1.0
+  warmup_steps: 2000
+  micro_batch: 6             # grad accumulation; full-GPU (variant B) budget
+  max_steps: 38147          # 32*2048*38147 ~= 2.5B tokens
+
+regularization:            # C0 stack; MUST be identical across compared configs (fuse)
+  input_token_dropout: 0.1
+  mlp_dropout: 0.1
+
+logging:
+  val_every: 500
+  save_every: 1000
+
+data:
+  seq_len: 2048
+  batch_size: 32
+  budget_tokens: 2500000000
+  val_seqs: 256
+
+ckpt_dir: /mnt/data2/c0_corpus/ckpt
