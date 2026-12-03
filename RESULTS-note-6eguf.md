@@ -1,40 +1,40 @@
-# Results note — registration 6eguf (hybrid attention confirmatory, protocol v7)
+# Заметка о результатах — регистрация 6eguf (подтверждающий эксперимент по гибридным attention, протокол v7)
 
-**Date:** 2026-12-03 · **Arms:** A0 dense baseline vs A1 GDN 3:1 hybrid, 3 seeds (42/123/456), 155M, fp32 as registered.
+**Дата:** 2026-12-03 · **Руки:** A0 — dense-базлайн, A1 — гибрид GDN 3:1; 3 сида (42/123/456), модель ~152M, fp32, как зарегистрировано.
 
-## Primary outcome (BPB)
+## Первичный результат (BPB)
 
-| | A0 | A1 | per-seed rel. gain |
+| | A0 | A1 | относительный выигрыш по сидам |
 |---|---|---|---|
 | BPB clean | 0.9182 / 0.9184 / 0.9198 | 0.8963 / 0.8967 / 0.8984 | 2.385% / 2.363% / 2.327% |
 | BPB masked | 1.0244 / 1.0242 / 1.0260 | 1.0015 / 1.0017 / 1.0040 | ~2.1–2.2% |
 
-Mean paired relative gain **2.36%**, 95% CI **[2.28%, 2.43%]**, s_d = 0.00025 (n=3; expansion-to-n=5 criterion not triggered). BPB improvement: **supported**.
+Средний парный относительный выигрыш **2.36%**, 95% ДИ **[2.28%, 2.43%]**, s_d = 0.00025 (n=3; критерий расширения до n=5 не сработал). Улучшение BPB: **подтверждено**.
 
-## Registered gate (composite)
+## Зарегистрированный гейт (композитный)
 
-| condition | result | pass |
+| условие | результат | пройдено |
 |---|---|---|
-| CI-lower(rel BPB) ≥ 1% | [2.28%, 2.43%] | ✅ |
-| FLOPs within ±0.5% | residual −0.02% | ✅ |
-| throughput ≥ 0.90× | **0.843×** (sustained symmetric, torch.compile both arms) | ❌ |
+| нижняя граница ДИ (отн. BPB) ≥ 1% | [2.28%, 2.43%] | ✅ |
+| FLOPs в пределах ±0.5% | остаток −0.02% | ✅ |
+| производительность ≥ 0.90× | **0.843×** (sustained, симметричный прогон, torch.compile у обеих рук) | ❌ |
 | VRAM ≤ 1.10× | 0.795× | ✅ |
-| V-B veto | uninformative (see below) | ✅ (non-rejecting) |
+| вето V-B | информативно-нулевое (см. ниже) | ✅ (не отвергающее) |
 
-**Composite verdict: H1 NOT supported** — the language-modeling gain is real and robust, but the GDN 3:1 arm fails the registered throughput floor (0.843× vs required ≥0.90×). Per protocol this is reported as-is; no gate was amended.
+**Композитный вердикт: H1 НЕ подтверждён** — выигрыш языковой модели реален и устойчив, но рука GDN 3:1 не проходит зарегистрированный нижний порог производительности (0.843× при требуемых ≥0.90×). Публикуется как есть; ни один порог гейта не изменялся.
 
-## V-B downstream veto
+## Вето по downstream-качеству (V-B)
 
-Benchmark frozen **before any A1 scoring** (sha256 `3e0d46fb4767d3a2579ade5c9ec9aabb997be30e0f831c78d57fde38e87fd326`, 428 items, 8 cells). Scoring: frozen scorer `vb_score.py` (greedy, 96 tokens, prompt `{span}\n\nВопрос: {q}\nОтвет:`; prompts >1952 tokens left-truncated, question preserved).
+Бенчмарк заморожен **до любого скоринга A1** (sha256 `3e0d46fb4767d3a2579ade5c9ec9aabb997be30e0f831c78d57fde38e87fd326`, 428 карточек, 8 ячеек). Скоринг замороженным скорером `vb_score.py` (жадное декодирование, 96 токенов, промпт `{span}\n\nВопрос: {q}\nОтвет:`; промпты длиннее 1952 токенов обрезались слева с сохранением вопроса).
 
-- A0 mean F1 = **0.0273** (per seed: 0.0332 / 0.0265 / 0.0220)
-- A1 mean F1 = **0.0329** (per seed: 0.0306 / 0.0332 / 0.0348)
-- Baseline mean F1 ≤ 0.05 → registered criterion marks the veto **uninformative**: 155M base models answer by text continuation, not instruction-following (exact-match ≈ 0). The instrument cannot detect a >2% degradation at this scale; veto neither triggered nor cleared.
+- A0, средний F1 = **0.0273** (по сидам: 0.0332 / 0.0265 / 0.0220)
+- A1, средний F1 = **0.0329** (по сидам: 0.0306 / 0.0332 / 0.0348)
+- Базовый средний F1 ≤ 0.05 → по зарегистрированному критерию вето **неинформативно**: базовые (не instruction-tuned) модели 155M отвечают продолжением текста, а не следуют инструкции (exact-match ≈ 0). Инструмент такого масштаба не может обнаружить деградацию >2%; вето ни не сработало, ни не подтверждено. Отмечу: A1 не хуже A0 и даже чуть выше — на уровне этого шума это не статистическое утверждение, но следа деградации нет.
 
-### Documented deviations (V-B construction; no protocol amendment)
-1. V-B assembled after primary BPB results were known (timing deviation, noted at freeze).
-2. Cell quota: obligations/long 49/50 (source pool exhausted; shortfall recorded in manifest).
-3. Double annotation 73 pairs, first-pass Cohen's κ = 0.094 (< 0.6 target): second annotator accepted 111/112 without applying the QC guide; all 15 disagreements (primary=reject) adjudicated per QC guide, primary upheld; no second wave (resource constraint). Recorded in `vb_manifest.json`.
+### Задокументированные отклонения (конструкция V-B; протокол не правился)
+1. V-B собран уже после того, как первичные результаты BPB были известны (отклонение по времени, отмечено при заморозке).
+2. Квота ячейки: obligations/long 49/50 (пул источников исчерпан; дефицит записан в манифест).
+3. Двойная аннотация: 73 пары, Cohen's κ первой волны = 0.094 (цель ≥0.6 не достигнута): второй аннотатор принял 111/112 карточек без применения QC-гайда; все 15 расхождений (primary=reject) адъюдицированы по QC-гайду, позиция основного аннотатора оставлена; второй волны не было (ограничение ресурсов). Записано в `vb_manifest.json`.
 
-## Files
-`analysis_verdict.json` (machine verdict) · `vb/vb_manifest.json` + `vb_final.jsonl` (frozen benchmark) · `THROUGHPUT-FINDING-draft.md` (narrative) · code/data to be pushed to `in40/hybrid-llm-architecture`.
+## Файлы
+`analysis_verdict.json` (машинный вердикт) · `vb/vb_manifest.json` + `vb_final.jsonl` (замороженный бенчмарк) · `THROUGHPUT-FINDING-draft.md` (развёрнутое изложение) · код и данные: `in40/hybrid-llm-architecture` (коммит `1caa6a2`).
