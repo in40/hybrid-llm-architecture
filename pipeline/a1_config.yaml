@@ -17,10 +17,13 @@ gdn:
   conv_kernel: 4
   chunk_size: 64
   mode: chunked                # chunked | recurrent (эталон для тестов)
-  solver: doubling             # nilpotent doubling (матмулы, portable); проверен
-                               # против эталона forward_substitution: 8.9e-8 vs
-                               # recurrent (эталон: 7.5e-8), градиенты конечны,
-                               # в 3.3x быстрее на CPU (test_doubling.py)
+  backend: torch               # torch (эталон, медленный) | fla (triton, требует
+                               # TRITON_F32_DEFAULT=ieee — см. gdn.py)
+  solver: triangular          # cusolver solve_triangular: идентичен substitution
+                               # до 2.2e-7 (fp32), ×8 быстрее (771 vs 93 шаг/ч);
+                               # CPU-backward сломан -> CPU-тесты не затронуты
+                               # (test_a1_model.py строит конфиг сам, default=substitution)
+                               # doubling ЗАПРЕЩЁН: NaN на шаге 7 (см. §11 A1-DESIGN-review)
 
 training:
   learning_rate: 0.0006
@@ -47,3 +50,4 @@ data:
   val_seqs: 256
 
 ckpt_dir: /mnt/data2/c0_corpus/ckpt_a1
+ckpt_prefix: a1   # artifact names a1_seed<N>_*.pt; c0_* защищены дважды (dir+prefix)
