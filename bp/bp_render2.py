@@ -80,10 +80,14 @@ def render_device(sys_v, dia_v, pulse_v, rr):
     d.text((250, 150), "A&D Medical", fill=(60, 70, 150), font=fb)
     # LCD window
     x1, y1, x2, y2 = LCD
-    bg = tuple(int(v + rr.uniform(-6, 6)) for v in (168, 172, 165))
+    # LCD window: luminance from REAL distribution (p10/50/90 = 55/103/144)
+    lum = float(np.clip(rr.gauss(103, 30), 40, 180))
+    bg = tuple(int(np.clip(lum * f, 0, 255)) for f in (1.0, 1.02, 0.98))
     d.rectangle([x1, y1, x2, y2], fill=bg, outline=(120, 122, 118))
-    seg = tuple(int(v + rr.uniform(-6, 6)) for v in (52, 56, 58))
-    ghost = tuple(int(v * 0.93 + 12) for v in bg)
+    # digits: SOFT — real digit/bg contrast p50 = 0.63 of bg luminance
+    k = rr.gauss(0.63, 0.07)
+    seg = tuple(int(np.clip(lum * k * f, 0, 255)) for f in (1.0, 1.02, 0.98))
+    ghost = tuple(int(np.clip(lum * rr.gauss(0.93, 0.02) * f, 0, 255)) for f in (1.0, 1.02, 0.98))
     # side labels on the BODY right of the LCD (real UB-402: not on glass)
     for txt, yy in (("SYS", 0.10), ("ВЕРХНЕЕ", 0.15), ("мм рт.ст.", 0.20),
                     ("DIA", 0.42), ("НИЖНЕЕ", 0.47), ("мм рт.ст.", 0.52),
@@ -123,7 +127,7 @@ def augment(a, rr):
                                 (w, h), borderMode=cv2.BORDER_REPLICATE)
     a = cv2.warpAffine(a, cv2.getRotationMatrix2D((w / 2, h / 2), rr.uniform(-5, 5), 1.0),
                        (w, h), borderMode=cv2.BORDER_REPLICATE)
-    a = cv2.GaussianBlur(a, (3, 3), rr.uniform(0.6, 2.2))
+    a = cv2.GaussianBlur(a, (3, 3), rr.uniform(0.8, 2.8))  # real blur p50 Laplacian ~118
     if rr.random() < 0.25:  # motion blur
         k = rr.choice([5, 7])
         M = np.zeros((k, k)); M[k // 2, :] = 1 / k
