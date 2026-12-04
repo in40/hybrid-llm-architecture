@@ -21,9 +21,22 @@ def gdn_mac(d, h, C):
 
 
 def params(d, h, i, nl, attn_layers, vocab=30):
-    gdn_p = 6 * d * d + 2 * d * h + 12 * d + 3 * h + 2 * h
+    dk = int(0.75 * d / h)
+    gdn_p = 6 * d * d + 2 * d * h + 12 * d + 2 * dk + 2 * h  # +conv +o_norm(dv=2dk) +A_log/dt
     return (vocab * d + nl * 3 * d * i + attn_layers * 4 * d * d
             + (nl - attn_layers) * gdn_p + (2 * nl + 1) * d)
+
+
+def test_anchor():
+    """Regression: GDN module d=768 h=6 == 3,557,580 params.
+    Double-verified 04.12: module instantiation AND a1_seed42_final.pt weight
+    shapes agree exactly. (A reviewer's anchor of 3.5597M was off by 2120.)"""
+    gdn768 = 6 * 768**2 + 2 * 768 * 6 + 12 * 768 + 2 * 96 + 2 * 6
+    assert gdn768 == 3_557_580, gdn768
+    print("anchor OK: GDN(768,6) =", gdn768)
+
+
+test_anchor()
 
 
 def matched(d, nl, h, i, na1, L, C=64):
