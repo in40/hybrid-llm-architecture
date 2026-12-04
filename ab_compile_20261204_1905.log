@@ -1,0 +1,90 @@
+=== ab_compile start Fri Dec  4 07:05:01 PM MSK 2026 ===
+cron one-shot removed
+[gpu] stopping all GPU services Fri Dec  4 07:05:01 PM MSK 2026
+vllm-qwen35-4b-32k
+[gpu] VRAM after stop: 0 MiB
+--- A: eager, 500 steps, seed 42 ---
+[calib] A1 params=170.2M micro_batch=6
+[calib] start
+[calib] step 0 loss=10.9704 dt=5.12s A_log=[1.17,2.60] dt_bias=[-6.54,-3.66] beta=[0.111,0.873] mean=0.510
+[calib] step 25 loss=8.1032 dt=4.68s A_log=[1.17,2.61] dt_bias=[-6.54,-3.65] beta=[0.079,0.902] mean=0.438
+[calib] step 50 loss=7.2897 dt=4.66s A_log=[1.18,2.61] dt_bias=[-6.53,-3.65] beta=[0.061,0.929] mean=0.399
+[calib] step 75 loss=6.6008 dt=4.65s A_log=[1.18,2.62] dt_bias=[-6.53,-3.64] beta=[0.062,0.919] mean=0.405
+[calib] step 100 loss=6.5542 dt=4.59s A_log=[1.18,2.63] dt_bias=[-6.53,-3.63] beta=[0.073,0.905] mean=0.422
+[calib] step 125 loss=6.1282 dt=4.60s A_log=[1.18,2.63] dt_bias=[-6.53,-3.63] beta=[0.079,0.898] mean=0.423
+[calib] step 150 loss=5.9711 dt=4.60s A_log=[1.19,2.64] dt_bias=[-6.52,-3.63] beta=[0.078,0.904] mean=0.425
+[calib] step 175 loss=5.8087 dt=4.60s A_log=[1.19,2.64] dt_bias=[-6.52,-3.62] beta=[0.079,0.913] mean=0.445
+[calib] step 200 loss=5.7290 dt=4.60s A_log=[1.19,2.65] dt_bias=[-6.52,-3.62] beta=[0.085,0.935] mean=0.443
+[calib] step 225 loss=5.6419 dt=4.58s A_log=[1.19,2.65] dt_bias=[-6.52,-3.62] beta=[0.087,0.945] mean=0.455
+[calib] step 250 loss=5.2871 dt=4.62s A_log=[1.19,2.66] dt_bias=[-6.52,-3.61] beta=[0.082,0.959] mean=0.448
+[calib] step 275 loss=5.3072 dt=4.68s A_log=[1.19,2.66] dt_bias=[-6.52,-3.61] beta=[0.072,0.950] mean=0.474
+[calib] step 300 loss=5.3553 dt=4.69s A_log=[1.19,2.66] dt_bias=[-6.52,-3.61] beta=[0.064,0.966] mean=0.472
+[calib] step 325 loss=5.2833 dt=4.67s A_log=[1.19,2.66] dt_bias=[-6.51,-3.61] beta=[0.076,0.969] mean=0.457
+[calib] step 350 loss=5.0329 dt=4.62s A_log=[1.19,2.66] dt_bias=[-6.51,-3.61] beta=[0.074,0.971] mean=0.458
+[calib] step 375 loss=5.1058 dt=4.60s A_log=[1.19,2.67] dt_bias=[-6.51,-3.61] beta=[0.073,0.972] mean=0.471
+[calib] step 400 loss=5.0806 dt=4.60s A_log=[1.19,2.67] dt_bias=[-6.51,-3.61] beta=[0.071,0.972] mean=0.464
+[calib] step 425 loss=4.9885 dt=4.59s A_log=[1.19,2.67] dt_bias=[-6.51,-3.61] beta=[0.062,0.970] mean=0.461
+[calib] step 450 loss=5.0719 dt=4.60s A_log=[1.19,2.67] dt_bias=[-6.51,-3.61] beta=[0.068,0.971] mean=0.466
+[calib] step 475 loss=4.8869 dt=4.59s A_log=[1.19,2.67] dt_bias=[-6.51,-3.61] beta=[0.081,0.973] mean=0.499
+[calib] steps/hour=778 bytes/s=0.1MB/s VRAM peak allocated=33293MiB reserved=33982MiB
+[calib] profiler FLOPs fwd = 367.8M/token over 12288 tokens
+[calib] DONE
+--- B: compile, 500 steps, seed 42 ---
+[calib] A1 params=170.2M micro_batch=6
+[calib] start
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0] Graph break from `Tensor.item()`, consider setting:
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]     torch._dynamo.config.capture_scalar_outputs = True
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0] or:
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]     env TORCHDYNAMO_CAPTURE_SCALAR_OUTPUTS=1
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0] to include these operations in the captured graph.
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0] 
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0] Graph break: from user code at:
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]   File "/mnt/data2/c0_corpus/pipeline/model_backend.py", line 183, in forward
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]     x = b(x, ids)
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]   File "/mnt/data2/c0_corpus/pipeline/model_backend.py", line 117, in forward
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]     x = x + self.attn(self.attn_norm(x))
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]   File "/mnt/data2/c0_corpus/pipeline/gdn.py", line 222, in forward
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]     beta = self.b_proj(x).sigmoid().transpose(1, 2)
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]   File "/home/sorokin/.local/lib/python3.10/site-packages/torch/nn/modules/module.py", line 1779, in _wrapped_call_impl
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]     return self._call_impl(*args, **kwargs)
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]   File "/home/sorokin/.local/lib/python3.10/site-packages/torch/nn/modules/module.py", line 1882, in _call_impl
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]     return inner()
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]   File "/home/sorokin/.local/lib/python3.10/site-packages/torch/nn/modules/module.py", line 1846, in inner
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]     hook_result = hook(self, args, result)
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]   File "/mnt/data2/c0_corpus/pipeline/calib_a1.py", line 72, in _hook
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0]     beta_stats["mean"] = out.sigmoid().mean().item()
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0] 
+W1204 19:44:02.471000 318486 torch/_dynamo/variables/tensor.py:1379] [0/0] 
+[calib] step 0 loss=10.9717 dt=18.20s A_log=[1.17,2.60] dt_bias=[-6.54,-3.66] beta=[0.115,0.873] mean=0.509
+[calib] step 25 loss=8.1025 dt=3.05s A_log=[1.17,2.61] dt_bias=[-6.54,-3.65] beta=[0.085,0.900] mean=0.440
+[calib] step 50 loss=7.2521 dt=3.08s A_log=[1.18,2.61] dt_bias=[-6.53,-3.65] beta=[0.055,0.940] mean=0.398
+[calib] step 75 loss=6.5932 dt=3.07s A_log=[1.18,2.61] dt_bias=[-6.53,-3.64] beta=[0.057,0.932] mean=0.401
+[calib] step 100 loss=6.5303 dt=3.07s A_log=[1.18,2.61] dt_bias=[-6.53,-3.63] beta=[0.089,0.905] mean=0.411
+[calib] step 125 loss=6.0935 dt=3.07s A_log=[1.19,2.61] dt_bias=[-6.52,-3.62] beta=[0.076,0.884] mean=0.428
+[calib] step 150 loss=5.9349 dt=3.07s A_log=[1.19,2.61] dt_bias=[-6.52,-3.62] beta=[0.075,0.908] mean=0.426
+[calib] step 175 loss=5.7696 dt=3.06s A_log=[1.19,2.61] dt_bias=[-6.52,-3.61] beta=[0.090,0.935] mean=0.454
+[calib] step 200 loss=5.7094 dt=3.05s A_log=[1.19,2.61] dt_bias=[-6.52,-3.60] beta=[0.109,0.904] mean=0.452
+[calib] step 225 loss=5.6128 dt=3.30s A_log=[1.20,2.61] dt_bias=[-6.52,-3.60] beta=[0.107,0.925] mean=0.459
+[calib] step 250 loss=5.2615 dt=3.06s A_log=[1.20,2.61] dt_bias=[-6.51,-3.59] beta=[0.078,0.954] mean=0.454
+[calib] step 275 loss=5.2816 dt=3.06s A_log=[1.20,2.61] dt_bias=[-6.51,-3.59] beta=[0.094,0.954] mean=0.480
+[calib] step 300 loss=5.3343 dt=3.06s A_log=[1.20,2.61] dt_bias=[-6.51,-3.59] beta=[0.061,0.936] mean=0.477
+[calib] step 325 loss=5.2638 dt=3.06s A_log=[1.20,2.61] dt_bias=[-6.51,-3.58] beta=[0.070,0.961] mean=0.467
+[calib] step 350 loss=5.0245 dt=3.06s A_log=[1.20,2.61] dt_bias=[-6.51,-3.58] beta=[0.077,0.942] mean=0.467
+[calib] step 375 loss=5.0915 dt=3.05s A_log=[1.20,2.61] dt_bias=[-6.51,-3.58] beta=[0.068,0.947] mean=0.484
+[calib] step 400 loss=5.0536 dt=3.06s A_log=[1.20,2.61] dt_bias=[-6.51,-3.58] beta=[0.062,0.936] mean=0.474
+[calib] step 425 loss=4.9870 dt=3.07s A_log=[1.20,2.61] dt_bias=[-6.51,-3.58] beta=[0.060,0.946] mean=0.467
+[calib] step 450 loss=5.0726 dt=3.07s A_log=[1.20,2.61] dt_bias=[-6.51,-3.58] beta=[0.060,0.947] mean=0.472
+[calib] step 475 loss=4.8766 dt=3.06s A_log=[1.20,2.61] dt_bias=[-6.51,-3.58] beta=[0.096,0.947] mean=0.499
+[calib] steps/hour=1168 bytes/s=0.1MB/s VRAM peak allocated=28091MiB reserved=30622MiB
+/mnt/data2/c0_corpus/pipeline/calib_a1.py:119: UserWarning: Using `torch.compile(module)` when there are global hooks on modules (e.g., from `register_module_forward_hook`); this will cause the hooks to fire an extra time for the `OptimizedModule` created by `torch.compile(module)`. If this causes undesired behavior, please try using `module.compile()`, or use the per-module hooks instead
+  model(ids)
+[calib] profiler FLOPs fwd = 367.8M/token over 12288 tokens
+[calib] DONE
+=== ab_compile end Fri Dec  4 08:10:04 PM MSK 2026 ===
+[gpu] starting all GPU services Fri Dec  4 08:10:04 PM MSK 2026
+  bge-m3 healthy after 10s
+  bge-reranker healthy after 0s
+  llama-27b-gpu healthy after 10s
+vllm-qwen35-4b-32k
+  vllm healthy after 50s
+[gpu] VRAM after start: 75054 MiB
