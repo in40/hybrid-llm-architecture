@@ -24,6 +24,8 @@ def load_pairs(root, limit=None):
         if not f.endswith('.jpg'):
             continue
         j = json.load(open(os.path.join(root, f[:-4] + '.json')))
+        # natural format: real LCDs do NOT show leading zeros — target must
+        # match what is drawn (zero-padded targets made pulse group impossible)
         out.append((os.path.join(root, f), f"{j['sys']} {j['dia']} {j['pulse']}"))
         if limit and len(out) >= limit:
             break
@@ -34,16 +36,18 @@ def make_batch(pairs, idx, dev):
     from PIL import Image
     imgs, tgts = [], []
     mx = 0
-    for p, t in pairs:
+    for j in idx:
+        p, t = pairs[j]
         a = np.array(Image.open(p).convert('L').resize((384, 384)))
         imgs.append(a / 255.0)
         e = encode(t)
         tgts.append(e)
         mx = max(mx, len(e))
     x = torch.tensor(np.stack(imgs)[:, None], dtype=torch.float32, device=dev)
-    y = torch.zeros(len(pairs), mx, dtype=torch.long, device=dev)
-    m = torch.zeros(len(pairs), mx, dtype=torch.bool, device=dev)
-    inp = torch.zeros(len(pairs), mx, dtype=torch.long, device=dev)
+    n = len(idx)
+    y = torch.zeros(n, mx, dtype=torch.long, device=dev)
+    m = torch.zeros(n, mx, dtype=torch.bool, device=dev)
+    inp = torch.zeros(n, mx, dtype=torch.long, device=dev)
     for i, t in enumerate(tgts):
         L = len(t)
         y[i, :L] = torch.tensor(t)
@@ -55,10 +59,30 @@ def make_batch(pairs, idx, dev):
 def triple_acc(logits, y, mask):
     pred = logits.argmax(-1)
     ok = 0
+    pv = [0, 0, 0]
+    nv = [0, 0, 0]
     for i in range(y.shape[0]):
         L = int(mask[i].sum())
-        ok += int(pred[i, :L].tolist() == y[i, :L].tolist())
-    return ok / y.shape[0]
+        p, g = pred[i, :L].tolist(), y[i, :L].tolist()
+        ok += int(p == g)
+        # per-value: compare space-split groups
+        def split(seq):
+            vals, cur = [], []
+            for t in seq:
+                if t == 10:
+                    vals.append(cur)
+                    cur = []
+                elif t != 11:
+                    cur.append(t)
+            vals.append(cur)
+            return vals
+        sp, sg = split(p), split(g)
+        for k in range(min(3, len(sp), len(sg))):
+            nv[k] += 1
+            pv[k] += int(sp[k] == sg[k])
+    tri = ok / y.shape[0]
+    per = [pv[k] / max(nv[k], 1) for k in range(3)]
+    return tri, per
 
 
 def main():
@@ -101,9 +125,10 @@ def main():
         if step % 50 == 0 or step == a.steps - 1:
             model.eval()
             with torch.no_grad():
-                xv, inv, yv, mv = make_batch(val, list(range(min(64, len(val)))), dev)
-                acc = triple_acc(model(xv, inv), yv, mv)
-            print(f"step {step}: loss {loss.item():.3f} triple-acc(val) {acc:.3f}",
+                xv, inv, yv, mv = make_batch(val, list(range(min(16, len(val)))), dev)
+                acc, per = triple_acc(model(xv, inv), yv, mv)
+            print(f"step {step}: loss {loss.item():.3f} triple(val) {acc:.3f} "
+                  f"per-value {[round(p, 2) for p in per]}",
                   flush=True)
             if acc > best and not a.smoke:
                 best = acc

@@ -124,6 +124,12 @@ def encode(target):
 
 
 def decode(ids):
-    inv = {v: k for k, v in
-           {**{i: str(i) for i in range(10)}, 10: ' ', 11: '', 12: ''}.items()}
-    return ''.join(inv.get(i, '') for i in ids)
+    out = []
+    for i in ids:
+        if i < 10:
+            out.append(str(i))
+        elif i == 10:
+            out.append(' ')
+        elif i == 11:
+            break
+    return ''.join(out)
