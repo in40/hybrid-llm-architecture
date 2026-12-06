@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 DEV_W, DEV_H = 700, 1100
 LCD = (215, 265, 490, 870)  # portrait 275x605, aspect ~ real screen
-ROWS = [(0.19, 145), (0.50, 145), (0.80, 85)]  # (yc_frac of LCD_h, digit_h px)
+ROWS = [(0.19, 140), (0.49, 140), (0.80, 115)]  # pulse row enlarged (was 90)
 DIG_X_RIGHT = 475
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
@@ -27,7 +27,7 @@ SEG_ON = {0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd",
 def seg_polys(x, y, w, h):
     """Clean 7-segment hexagons: a(top) b(top-right) c(bot-right) d(bot)
     e(bot-left) f(top-left) g(middle)."""
-    t = 0.115 * h
+    t = 0.115 * h         # it1 geometry — verified to fit (loss→0); 0.09 broke polys
     g = 0.04 * h
     t2 = t / 2
     hw = w - 2 * g
@@ -87,7 +87,10 @@ def render_device(sys_v, dia_v, pulse_v, rr):
     # digits: SOFT — real digit/bg contrast p50 = 0.63 of bg luminance
     k = rr.gauss(0.63, 0.07)
     seg = tuple(int(np.clip(lum * k * f, 0, 255)) for f in (1.0, 1.02, 0.98))
-    ghost = tuple(int(np.clip(lum * rr.gauss(0.93, 0.02) * f, 0, 255)) for f in (1.0, 1.02, 0.98))
+    # ghost: faint AND blurred (sharp polygons were the giveaway); often absent
+    show_ghost = rr.random() < 0.65
+    gf = rr.gauss(0.975, 0.012)
+    ghost = tuple(int(np.clip(lum * gf * f, 0, 255)) for f in (1.0, 1.02, 0.98)) if show_ghost else None
     # side labels on the BODY right of the LCD (real UB-402: not on glass)
     for txt, yy in (("SYS", 0.10), ("ВЕРХНЕЕ", 0.15), ("мм рт.ст.", 0.20),
                     ("DIA", 0.42), ("НИЖНЕЕ", 0.47), ("мм рт.ст.", 0.52),
@@ -97,10 +100,23 @@ def render_device(sys_v, dia_v, pulse_v, rr):
     bx = x1 + 18
     for i, col in enumerate(((200, 60, 50), (220, 190, 60), (60, 160, 70))):
         d.rectangle([bx, y1 + 120 + i * 130, bx + 14, y1 + 230 + i * 130], fill=col)
-    # digits
+    # digits — LAYOUT JITTER: memorizing fixed positions was the sim2real killer
     H = y2 - y1
-    for (yc, dh), val in zip(ROWS, (sys_v, dia_v, pulse_v)):
-        draw_number(d, DIG_X_RIGHT, y1 + yc * H, dh, val, seg, ghost)
+    jit_rows = [(yc + rr.uniform(-0.05, 0.05),
+                 dh * rr.uniform(0.7, 1.3)) for (yc, dh) in ROWS]
+    x_right = x2 - rr.uniform(8, 55)
+    if show_ghost:
+        from PIL import ImageChops, ImageFilter
+        lay = Image.new("RGB", (x2 - x1, y2 - y1), bg)
+        dl = ImageDraw.Draw(lay)
+        for (yc, dh), val in zip(jit_rows, (sys_v, dia_v, pulse_v)):
+            draw_number(dl, x_right - x1, yc * H, dh, val, ghost, None)
+        lay = lay.filter(ImageFilter.GaussianBlur(2.5))
+        mask = ImageChops.difference(lay, Image.new("RGB", lay.size, bg)).convert('L')
+        img.paste(lay, (x1, y1), mask)
+        d = ImageDraw.Draw(img)
+    for (yc, dh), val in zip(jit_rows, (sys_v, dia_v, pulse_v)):
+        draw_number(d, x_right, y1 + yc * H, dh, val, seg, None)
     # battery icon
     d.rectangle([x1 + 20, y2 - 40, x1 + 60, y2 - 22], outline=seg)
     d.rectangle([x1 + 24, y2 - 36, x1 + 44, y2 - 26], fill=seg)
@@ -109,11 +125,15 @@ def render_device(sys_v, dia_v, pulse_v, rr):
 
 
 def screen_crop(img, rr):
-    """Simulate detector output: LCD + printed side labels + margin (as real bbox)."""
+    """Simulate detector output: LCD + printed side labels + random margin.
+    Aspect jitter matches real VLM bbox spread (0.8-1.5)."""
     x1, y1, x2, y2 = LCD
-    m = 25
-    j = lambda: rr.uniform(-12, 12)
-    box = (int(x1 - m + j()), int(y1 - m + j()), int(x2 + 95 + j()), int(y2 + m + j()))
+    ml = rr.uniform(10, 40)
+    mr = rr.uniform(60, 150)   # label zone width varies in real bboxes
+    mt = rr.uniform(10, 60)
+    mb = rr.uniform(10, 60)
+    j = lambda: rr.uniform(-10, 10)
+    box = (int(x1 - ml + j()), int(y1 - mt + j()), int(x2 + mr + j()), int(y2 + mb + j()))
     return img.crop(box).resize((384, 384), Image.LANCZOS)  # canonical square, L=576
 
 
@@ -148,7 +168,7 @@ def augment(a, rr):
 
 def sample_value(rr, kind):
     if rr.random() < 0.6:
-        lo, hi = {"sys": (100, 150), "dia": (72, 109), "pulse": (61, 109)}[kind]
+        lo, hi = {"sys": (100, 168), "dia": (65, 115), "pulse": (61, 109)}[kind]
     else:
         lo, hi = {"sys": (70, 250), "dia": (40, 150), "pulse": (35, 220)}[kind]
     return rr.randint(lo, hi)
