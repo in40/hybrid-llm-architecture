@@ -21,7 +21,10 @@ ap.add_argument('--steps', type=int, default=3000)
 ap.add_argument('--lr', type=float, default=1e-4)
 ap.add_argument('--bs', type=int, default=8)
 ap.add_argument('--out', default='bp_PULSE.pt')
+ap.add_argument('--target', default='pulse', choices=['sys', 'dia', 'pulse'])
+ap.add_argument('--band', default='0.60,0.98')
 a = ap.parse_args()
+BLO, BHI = (float(x) for x in a.band.split(','))
 
 dev = 'cuda'
 model = BPNet('A1', d=384, nl=12, i=472).to(dev)
@@ -37,16 +40,16 @@ def band_crop(fname):
     x1, y1, x2, y2 = ARCH[fname]['bbox']
     x1, y1, x2, y2 = int(x1/1000*W), int(y1/1000*H), int(x2/1000*W), int(y2/1000*H)
     h = y2 - y1
-    band = im[int(y1 + 0.60 * h): int(y1 + 0.98 * h), x1:x2]
+    band = im[int(y1 + BLO * h): int(y1 + BHI * h), x1:x2]
     return cv2.resize(band, (384, 384))
 
 
 items = []
 for f, rec in REV.items():
-    if rec.get('verdict') == 'skip' or 'pulse' not in rec:
+    if rec.get('verdict') == 'skip' or a.target not in rec:
         continue
     c = band_crop(f)
-    items.append({'f': f, 'crop': c, 'want': rec['pulse'],
+    items.append({'f': f, 'crop': c, 'want': rec[a.target],
                   'sharp': cv2.Laplacian(c, cv2.CV_32F).var()})
 items.sort(key=lambda it: -it['sharp'])
 hold = items[::5]
@@ -121,5 +124,5 @@ with torch.no_grad():
         except (ValueError, IndexError):
             got = -1
         ok += got == it['want']
-print(f"PULSE HOLDOUT n={len(hold)}: acc {ok/len(hold):.3f}")
+print(f"BAND HOLDOUT n={len(hold)}: acc {ok/len(hold):.3f}")
 print("DONE")

@@ -23,18 +23,19 @@ def load(ckpt):
 
 
 m_full, m_pulse = load('bp_FT2.pt'), load('bp_PULSE.pt')
+m_dia = load('bp_DIA.pt')
 REV = json.load(open('data/labels_reviewed.json'))
 ARCH = {r['file']: r for r in json.load(open('data/labels_archive.json'))}
 
 
-def crop_of(fname, band=False):
+def crop_of(fname, band=None):
     im = np.array(Image.open(f"data/orig_jpg/{fname}").convert('L'))
     H, W = im.shape
     x1, y1, x2, y2 = ARCH[fname]['bbox']
     x1, y1, x2, y2 = int(x1/1000*W), int(y1/1000*H), int(x2/1000*W), int(y2/1000*H)
     if band:
         h = y2 - y1
-        im = im[int(y1 + 0.60 * h): int(y1 + 0.98 * h), x1:x2]
+        im = im[int(y1 + band[0] * h): int(y1 + band[1] * h), x1:x2]
     else:
         im = im[y1:y2, x1:x2]
     return cv2.resize(im, (384, 384))
@@ -65,9 +66,10 @@ ok = [0, 0, 0]
 tri = 0
 for f, r in hold:
     full = read(m_full, crop_of(f), 14)
-    pulse = read(m_pulse, crop_of(f, band=True), 6)
+    dia = read(m_dia, crop_of(f, band=(0.30, 0.70)), 6)
+    pulse = read(m_pulse, crop_of(f, band=(0.60, 0.98)), 6)
     try:
-        got = [int(full[0]), int(full[1]), int(pulse[0])]
+        got = [int(full[0]), int(dia[0]), int(pulse[0])]
     except (ValueError, IndexError):
         got = [-1, -1, -1]
     want = [r['sys'], r['dia'], r['pulse']]
