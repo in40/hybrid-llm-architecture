@@ -40,6 +40,10 @@ class SwiGLU(as_nn.Module):
 
 
 class CausalAttn(as_nn.Module):
+    """Image tokens: bidirectional (ViT-style); output tokens: causal over
+    everything. Fair dense baseline: causal-only image attention is known to
+    cripple dense vision models (GDN is recurrent-causal by nature)."""
+
     def __init__(self, d, h):
         super().__init__()
         self.h = h
@@ -50,29 +54,48 @@ class CausalAttn(as_nn.Module):
         B, T, d = x.shape
         q, k, v = self.qkv(x).split(d, dim=-1)
         q, k, v = (t.view(B, T, self.h, d // self.h).transpose(1, 2) for t in (q, k, v))
-        o = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        mask = _block_mask(T, x.device)
+        o = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
         return self.o(o.transpose(1, 2).reshape(B, T, d))
 
 
+_MASK_CACHE = {}
+N_IMG = 576  # 384/16 squared — fixed by canonical input
+
+
+def _block_mask(T, device):
+    key = (T, str(device))
+    if key not in _MASK_CACHE:
+        n_img = N_IMG
+        m = torch.zeros(T, T, dtype=torch.bool, device=device)
+        m[:n_img, :n_img] = True          # image: bidirectional
+        m[n_img:, :] = True               # output: sees all
+        oh = torch.arange(n_img, T, device=device)
+        m[n_img:, n_img:] = oh[:, None] >= oh[None, :]  # causal within output
+        _MASK_CACHE[key] = m
+    return _MASK_CACHE[key]
+
+
 class Block(as_nn.Module):
-    def __init__(self, d, h, i, kind, gdn_kw):
+    def __init__(self, d, h, i, kind, gdn_kw, drop=0.0):
         super().__init__()
         self.n1 = RMSNorm(d)
         self.mix = (CausalAttn(d, h) if kind == 'attn'
                     else GatedDeltaNet(d, **gdn_kw))
         self.n2 = RMSNorm(d)
         self.ff = SwiGLU(d, i)
+        self.do = as_nn.Dropout(drop)  # reg-sweep r6: residual-branch dropout, symmetric both arms
 
     def forward(self, x):
-        x = x + self.mix(self.n1(x))
-        return x + self.ff(self.n2(x))
+        x = x + self.do(self.mix(self.n1(x)))
+        return x + self.do(self.ff(self.n2(x)))
 
 
 class BPNet(as_nn.Module):
     """arm: 'A0' (all attn) or 'A1' (GDN 3:1, attn every 4th layer)."""
 
     def __init__(self, arm='A1', d=384, nl=12, nh=6, i=480,
-                 vocab=13, img=384, patch=16, max_out=14):
+                 vocab=13, img=384, patch=16, max_out=14, drop=0.0):
         super().__init__()
         self.psize = img // patch
         n_tok = self.psize ** 2
@@ -94,7 +117,7 @@ class BPNet(as_nn.Module):
             # GDN expands to 0.75d/1.5d internally; MLP width per matched config
             pass
         self.blocks = as_nn.ModuleList(
-            [Block(d, nh, i, k, gdn_kw) for k in kinds])
+            [Block(d, nh, i, k, gdn_kw, drop) for k in kinds])
         self.nf = RMSNorm(d)
         self.head = as_nn.Linear(d, vocab, bias=False)
         self.head.weight = self.tok.weight  # tied

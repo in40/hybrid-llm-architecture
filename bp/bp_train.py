@@ -94,6 +94,9 @@ def main():
     ap.add_argument('--steps', type=int, default=2000)
     ap.add_argument('--bs', type=int, default=32)
     ap.add_argument('--lr', type=float, default=3e-4)
+    ap.add_argument('--wd', type=float, default=0.01)
+    ap.add_argument('--drop', type=float, default=0.0)
+    ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--smoke', action='store_true')
     ap.add_argument('--data', default='data')
     ap.add_argument('--out', default=None)
@@ -102,12 +105,13 @@ def main():
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'
     if a.smoke:
         a.d, a.nl, a.steps = 96, 4, 60
-    model = BPNet(a.arm, d=a.d, nl=a.nl, i=i).to(dev)
+    model = BPNet(a.arm, d=a.d, nl=a.nl, i=i, drop=a.drop).to(dev)
+    torch.manual_seed(a.seed)
     n_par = sum(p.numel() for p in model.parameters())
     print(f"arm={a.arm} params={n_par/1e6:.2f}M dev={dev}")
     train = load_pairs(f"{a.data}/train", 400 if a.smoke else None)
     val = load_pairs(f"{a.data}/synval", 200 if a.smoke else 1000)
-    opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=0.01)
+    opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.steps)
     rng = random.Random(42)
     best = 0
@@ -132,7 +136,8 @@ def main():
                   flush=True)
             if acc > best and not a.smoke:
                 best = acc
-                torch.save(model.state_dict(), a.out or f"bp_{a.arm}.pt")
+                base, ext = (a.out or f"bp_{a.arm}.pt").rsplit('.', 1)
+                torch.save(model.state_dict(), f"{base}.best.{ext}")
     if not a.smoke:
         torch.save(model.state_dict(), a.out or f"bp_{a.arm}.pt")
 
