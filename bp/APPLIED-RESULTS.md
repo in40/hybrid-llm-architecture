@@ -23,3 +23,10 @@
 - per-measurement frame-correct share: (122,81,90) 28% | (118,86,96) 47% | (132,94,87) 56% | (128,85,88) 50% | (118,66,96) 0% -> 3/5 measurements >=50%
 - failure mode: pulse wrong SYSTEMATICALLY within a session (90->97 all session, 87->82) — band window by fixed bbox fractions misplaces on different framing; fix = row localization via projection profile (dev-cycle change, fresh test stays frozen)
 - requirement for final §13 number: 30+ independent measurements (different times/people/devices), not more frames
+
+## A0p 120k verdict (08.12 evening)
+
+- A0p i=670, 120k steps (6x A1 budget): train loss 0.000 (memorized), val per-value [0.06, 0, 0], real-247 ~0.01
+- 60k checkpoint: loss 0.507, val [0, 0.19, 0] — plateau broken but no generalization
+- A0 pos-std 0.1: no effect (1.33); A0 i=1536 20k full-data: plateau (1.29) — earlier 'wide MLP fits' was 512-memorization only
+- VERDICT for RQ1: not 'slow' — 'dense memorizes without generalizing'; hybrid converges AND generalizes at 20k; framing: convergence+generalization at matched compute, with identical regularization config caveat
