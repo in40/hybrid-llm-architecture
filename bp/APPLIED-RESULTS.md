@@ -15,3 +15,11 @@
 - real-247 symmetric: all A0 variants ~0; A1@6e-4 sys .146 (< .251 @3e-4)
 - applied single-pass (no TTA): sys .884 dia .992 pulse .969 triple .853 (deploy-compatible; TTA dev .961 pending fresh-test confirmation)
 - next: A0 stack audit (attention init/logit scale, patch-embed norm, 2x-budget slow-convergence test) — BLOCKER for RQ1 claims
+
+## Fresh one-shot test (08.12, batch 3, frozen pipeline)
+
+- frame-level: sys .842 dia .908 pulse .483 TRIPLE .408 (49/120) — dev .961 was inflated by holdout adaptation (reviewer confirmed)
+- composition: 120 frames = only 5 independent measurements (bursts 46/43/18/12/1) — effective n=5
+- per-measurement frame-correct share: (122,81,90) 28% | (118,86,96) 47% | (132,94,87) 56% | (128,85,88) 50% | (118,66,96) 0% -> 3/5 measurements >=50%
+- failure mode: pulse wrong SYSTEMATICALLY within a session (90->97 all session, 87->82) — band window by fixed bbox fractions misplaces on different framing; fix = row localization via projection profile (dev-cycle change, fresh test stays frozen)
+- requirement for final §13 number: 30+ independent measurements (different times/people/devices), not more frames
