@@ -18,9 +18,21 @@ Two forward paths that must agree numerically (test_gdn.py):
 Deterministic by construction: matmul/einsum/loops, no atomics.
 """
 import math
+import os
 import torch
 import torch.nn.functional as F
 from torch import nn
+
+from gdn_fast import chunked_fast
+
+GDN_DEBUG = bool(os.environ.get("GDN_DEBUG"))
+
+
+def _chk(name, t, ctx=""):
+    if GDN_DEBUG and not torch.isfinite(t).all():
+        raise RuntimeError(f"GDN NaN/inf in {name} {ctx}: "
+                           f"nan={torch.isnan(t).sum().item()} inf={torch.isinf(t).sum().item()} "
+                           f"absmax_finite={t[torch.isfinite(t)].abs().max().item() if torch.isfinite(t).any() else -1}")
 
 
 def l2norm(x: torch.Tensor) -> torch.Tensor:
@@ -45,7 +57,10 @@ def doubling_solve(L, r):
     """Solve (I+L) x = r for strictly-lower L via nilpotent doubling:
     (I+L)^-1 = (I-L)(I+L^2)(I+L^4)...(I+L^{2^k}), L^{2^k}=0 for C<=2^k.
     Matmul-only (no sequential loop, no atomics) -> portable (AMD/ROCm) and
-    parallel; mathematically identical to forward_substitution."""
+    parallel; mathematically identical to forward_substitution.
+    WARNING: numerically UNSTABLE in training — correlated keys make L^p grow
+    binomially before nilpotency kills it (u~1e32, NaN by step 7). Kept only
+    as a documented dead-end; do not use."""
     C = L.shape[-1]
     x = r - L @ r
     p = 2
@@ -54,6 +69,15 @@ def doubling_solve(L, r):
         x = x + L @ x
         p *= 2
     return x
+
+
+def triangular_solve(L, r):
+    """Solve (I+L) x = r, unit lower-triangular, in ONE batched cusolver call
+    (diagonal of L is 0 and ignored via unitriangular=True). Same math as
+    forward_substitution but no Python loop and an analytic backward (one
+    extra solve) instead of a C-node autograd chain -> ~5x faster on GPU.
+    NOTE: solve_triangular BACKWARD is broken (NaN) on CPU — CUDA only."""
+    return torch.linalg.solve_triangular(L, r, upper=False, unitriangular=True)
 
 
 def naive_recurrent(q, k, v, beta, g, scale=None):
@@ -90,28 +114,41 @@ def chunked(q, k, v, beta, g, chunk_size: int = 64, scale=None, solver="substitu
     dv = v.shape[-1]
     S = q.new_zeros(B, h, dk, dv)
     outs = []
+    _masks = {}
+    def masks(C):
+        if C not in _masks:
+            o = torch.ones(C, C, dtype=torch.bool, device=q.device)
+            _masks[C] = (torch.tril(o, -1), torch.tril(o))
+        return _masks[C]
+    solve = {"substitution": forward_substitution,
+             "doubling": doubling_solve,
+             "triangular": triangular_solve}[solver]
     for c0 in range(0, T, chunk_size):
         c1 = min(c0 + chunk_size, T)
         qc, kc, vc = q[:, :, c0:c1], k[:, :, c0:c1], v[:, :, c0:c1]
         bc, gc = beta[:, :, c0:c1], g[:, :, c0:c1]
         C = c1 - c0
+        tril_strict, tril = masks(C)
         G = gc.cumsum(-1)
+        _chk("G", G, f"@{c0}")
         # clamp(max=0) BEFORE exp: upper-triangle would overflow to inf
         # (masked in forward, but inf*0 -> NaN in backward)
         D = (G.unsqueeze(-1) - G.unsqueeze(-2)).clamp(max=0.0).exp()
-        tril_strict = torch.tril(torch.ones(C, C, dtype=torch.bool, device=q.device), -1)
         kk = torch.einsum("bhtk,bhsk->bhts", kc, kc)
         A = (bc.unsqueeze(-1) * kk * D).masked_fill(~tril_strict, 0.0)
+        _chk("A", A, f"@{c0}")
         pred = torch.einsum("bhtk,bhkv->bhtv", kc * G.exp().unsqueeze(-1), S)
         r = bc.unsqueeze(-1) * (vc - pred)
-        u = forward_substitution(A, r) if solver == "substitution" else doubling_solve(A, r)
+        _chk("r", r, f"@{c0}")
+        u = solve(A, r)
+        _chk("u", u, f"@{c0}")
         o_inter = torch.einsum("bhtk,bhkv->bhtv", qc * G.exp().unsqueeze(-1), S)
-        tril = torch.tril(torch.ones(C, C, dtype=torch.bool, device=q.device))
         qk = (torch.einsum("bhtk,bhsk->bhts", qc, kc) * D).masked_fill(~tril, 0.0)
         outs.append(o_inter + torch.einsum("bhts,bhsv->bhtv", qk, u))
         last = G[..., -1]
         S = last.exp().unsqueeze(-1).unsqueeze(-1) * S + torch.einsum(
             "bhtk,bhtv->bhkv", kc * (last.unsqueeze(-1) - G).exp().unsqueeze(-1), u)
+        _chk("S", S, f"@{c0}")
     return torch.cat(outs, dim=2)
 
 
@@ -121,9 +158,24 @@ class GatedDeltaNet(nn.Module):
 
     def __init__(self, d_model: int, n_heads: int = 6, expand_v: float = 2.0,
                  conv_kernel: int = 4, chunk_size: int = 64, mode: str = "chunked",
-                 solver: str = "substitution"):
+                 solver: str = "substitution", backend: str = "torch", impl: str = "ref"):
         super().__init__()
         assert mode in ("chunked", "recurrent")
+        assert backend in ("torch", "fla")
+        assert impl in ("ref", "fast")   # fast = gdn_fast.chunked_fast (B1, caz3e)
+        self.impl = impl
+        self.backend = backend
+        if backend == "fla":
+            # tilelang backend needs nvcc with sm_90a (system nvcc too old) -> Triton only
+            os.environ.setdefault("FLA_TILELANG", "0")
+            # fla triton kernels default to TF32 on Hopper (~1.5e-4 rel err);
+            # force IEEE fp32 to match C0's fp32 arithmetic. Must be set before
+            # any triton kernel compiles.
+            if os.environ.get("TRITON_F32_DEFAULT") not in (None, "ieee"):
+                raise RuntimeError("TRITON_F32_DEFAULT must be 'ieee' (or unset) "
+                                   "for the fla backend")
+            from fla.ops.gated_delta_rule import chunk_gated_delta_rule
+            self._fla_scan = staticmethod(chunk_gated_delta_rule)
         self.mode, self.chunk_size, self.solver = mode, chunk_size, solver
         self.h = n_heads
         self.dk = int(0.75 * d_model / n_heads)          # key_dim = 0.75d total
@@ -154,15 +206,35 @@ class GatedDeltaNet(nn.Module):
         qkv = torch.cat([self.q_proj(x), self.k_proj(x), self.v_proj(x)], dim=-1)
         qkv = F.silu(self.conv(qkv.transpose(1, 2))[..., :T].transpose(1, 2))
         q, k, v = qkv.split([self.key_dim, self.key_dim, self.value_dim], dim=-1)
+        if self.backend == "fla":
+            g = -self.A_log.exp()[None, None, :] * F.softplus(self.a_proj(x) + self.dt_bias)
+            beta = self.b_proj(x).sigmoid()
+            o, _ = self._fla_scan(
+                q=q.view(B, T, self.h, self.dk), k=k.view(B, T, self.h, self.dk),
+                v=v.view(B, T, self.h, self.dv), g=g, beta=beta,
+                scale=1.0 / math.sqrt(self.dk), use_qk_l2norm_in_kernel=True,
+                output_final_state=False)
+            gate = F.silu(self.g_proj(x).view(B, T, self.h, self.dv))
+            o = o * torch.rsqrt(o.pow(2).mean(-1, keepdim=True) + 1e-5) \
+                * self.o_norm_weight * gate
+            return self.o_proj(o.reshape(B, T, self.value_dim))
         q = l2norm(q.view(B, T, self.h, self.dk)).transpose(1, 2)
         k = l2norm(k.view(B, T, self.h, self.dk)).transpose(1, 2)
         v = v.view(B, T, self.h, self.dv).transpose(1, 2)
+        _chk("qkv-postconv", v)
         g = -self.A_log.exp()[None, :, None] * F.softplus(self.a_proj(x) + self.dt_bias).transpose(1, 2)
         beta = self.b_proj(x).sigmoid().transpose(1, 2)
+        _chk("g", g); _chk("beta", beta)
         scan = chunked if self.mode == "chunked" else naive_recurrent
-        o = scan(q, k, v, beta, g) if self.mode != "chunked" else \
-            scan(q, k, v, beta, g, chunk_size=self.chunk_size, solver=self.solver)
+        if self.mode == "chunked" and self.impl == "fast":
+            o = chunked_fast(q, k, v, beta, g, chunk_size=self.chunk_size)
+        else:
+            o = scan(q, k, v, beta, g) if self.mode != "chunked" else \
+                scan(q, k, v, beta, g, chunk_size=self.chunk_size, solver=self.solver)
+        _chk("o_scan", o)
         gate = F.silu(self.g_proj(x).view(B, T, self.h, self.dv).transpose(1, 2))
         o = o * torch.rsqrt(o.pow(2).mean(-1, keepdim=True) + 1e-5) * self.o_norm_weight * gate
         o = o.transpose(1, 2).reshape(B, T, self.value_dim)
-        return self.o_proj(o)
+        out = self.o_proj(o)
+        _chk("layer_out", out)
+        return out
