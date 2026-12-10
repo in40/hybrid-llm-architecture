@@ -30,3 +30,14 @@
 - 60k checkpoint: loss 0.507, val [0, 0.19, 0] — plateau broken but no generalization
 - A0 pos-std 0.1: no effect (1.33); A0 i=1536 20k full-data: plateau (1.29) — earlier 'wide MLP fits' was 512-memorization only
 - VERDICT for RQ1: not 'slow' — 'dense memorizes without generalizing'; hybrid converges AND generalizes at 20k; framing: convergence+generalization at matched compute, with identical regularization config caveat
+
+## Batch 4 frozen fresh test (§13) — assembled 10.12
+
+- 140 frames (morning archive 73 + afternoon 67, no exact dups), VLM-labeled + human-verified 140/140
+- **44 independent measurements** (unique human-confirmed (sys,dia,pulse) triples; ≥30 target met)
+- 1 frame unreadable (2026-12-10 14-48-20.jpg, no screen found) → skip; 139 scored frames
+- 0 AM↔PM triple collisions (morning device-memory reads and afternoon measurements are disjoint)
+- 15 triples have >1 frame (multi-angle shots of one measurement = within-measurement variance, counted as ONE coin)
+- fresh_test.json (140 names) + fresh_test_dups.json frozen locally + on crawler; model untouched
+- measurement counting rule (post-reviewer correction): independent = distinct on-screen VALUES, not time gaps
+- final §13 number computed ONLY after night band retrain + stack hash freeze (11.12)
