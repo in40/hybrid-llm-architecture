@@ -50,9 +50,11 @@ def humps_in(prof):
     return hm
 
 
-def locate(gray):
+def locate(gray, rots=(0, 1, 2, 3)):
+    # rots: на bbox-кропах (квадрат 384) max-mass выбирает 90/270 в 67%
+    # кадров — на валидированном полном кадре ambiguity только 0/180
     best = None
-    for k in range(4):
+    for k in rots:
         g = np.rot90(gray, k) if k else gray
         hm = humps_in(profile(g))
         if hm:

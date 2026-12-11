@@ -14,6 +14,7 @@ from PIL import Image
 
 import bp_train as T
 from bp_model import BPNet, decode, encode
+from bp_rows import locate
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--ckpt', default='bp_FT2.pt')
@@ -23,8 +24,10 @@ ap.add_argument('--bs', type=int, default=8)
 ap.add_argument('--out', default='bp_PULSE.pt')
 ap.add_argument('--target', default='pulse', choices=['sys', 'dia', 'pulse'])
 ap.add_argument('--band', default='0.60,0.98')
+ap.add_argument('--locator', action='store_true')  # valley row locator (§13)
 a = ap.parse_args()
 BLO, BHI = (float(x) for x in a.band.split(','))
+ROWIDX = {'sys': 0, 'dia': 1, 'pulse': 2}
 
 dev = 'cuda'
 model = BPNet('A1', d=384, nl=12, i=472).to(dev)
@@ -32,23 +35,39 @@ model.load_state_dict(torch.load(a.ckpt, map_location=dev))
 
 REV = json.load(open('data/labels_reviewed.json'))
 ARCH = {r['file']: r for r in json.load(open('data/labels_archive.json'))}
+try:  # замороженный тест §13 никогда не участвует в тренинге полос
+    FRESH = set(json.load(open('data/fresh_test.json')))
+except FileNotFoundError:
+    FRESH = set()
 
 
 def band_crop(fname):
     im = np.array(Image.open(f"data/orig_jpg/{fname}").convert('L'))
     H, W = im.shape
     x1, y1, x2, y2 = ARCH[fname]['bbox']
-    x1, y1, x2, y2 = int(x1/1000*W), int(y1/1000*H), int(x2/1000*W), int(y2/1000*H)
-    h = y2 - y1
-    band = im[int(y1 + BLO * h): int(y1 + BHI * h), x1:x2]
-    return cv2.resize(band, (384, 384))
+    c = im[int(y1/1000*H):int(y2/1000*H), int(x1/1000*W):int(x2/1000*W)]
+    c = cv2.resize(c, (384, 384))
+    if a.locator:
+        k, humps = locate(c, (0, 2))  # только 0/180, как на валидации локатора
+        if humps is None:
+            return None
+        g = np.rot90(c, k).copy()
+        lo, hi = humps[ROWIDX[a.target]]
+        m = int(0.10 * (hi - lo))
+        return cv2.resize(g[max(0, lo - m):min(384, hi + m), :], (384, 384))
+    h = c.shape[0]
+    return cv2.resize(c[int(BLO * h):int(BHI * h), :], (384, 384))
 
 
 items = []
 for f, rec in REV.items():
+    if f in FRESH:  # замороженный тест §13 — никогда в тренинг
+        continue
     if rec.get('verdict') == 'skip' or a.target not in rec:
         continue
     c = band_crop(f)
+    if c is None:
+        continue
     items.append({'f': f, 'crop': c, 'want': rec[a.target],
                   'sharp': cv2.Laplacian(c, cv2.CV_32F).var()})
 items.sort(key=lambda it: -it['sharp'])
