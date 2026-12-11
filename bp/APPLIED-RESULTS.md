@@ -41,3 +41,21 @@
 - fresh_test.json (140 names) + fresh_test_dups.json frozen locally + on crawler; model untouched
 - measurement counting rule (post-reviewer correction): independent = distinct on-screen VALUES, not time gaps
 - final §13 number computed ONLY after night band retrain + stack hash freeze (11.12)
+
+## Night queue 10.12 — two failures, both root-caused (11.12 morning)
+
+**Band retrain w/ locator COLLAPSED:** sys 0.354 / dia 0.348 / pulse 0.238 (vs no-locator 0.837/0.953/0.837).
+- Root cause: `locate()` picked rotation by max ink-mass over all 4 rotations; on the square 384×384 bbox-crop the digit rows are horizontal, so 90°/270° won on 67% of frames (diag: k={0:41,1:86,2:24,3:49} over 200 frames) → model trained on sideways digits.
+- Fix: `locate(gray, rots=(0,2))` — restrict to the 0/180 ambiguity the locator was validated on (99.6% dev). Retrain queued 11.12 22:00 (run_band2.sh).
+- Contamination guard added: band trainer + A0p control now exclude fresh_test.json (batch 4) from training.
+
+**A0p control crashed:** transferred bp_finetune_a0p.py had mangled docstring (`\"\"\"`, `§`→`M-BM-'`) — SyntaxError. Rewritten clean locally, re-scp'd, queued.
+
+## Pre-measure B (§6.2/§7) — 11.12 06:xx, cold solo machine, ABAB×5 rounds, median
+
+random-init, d=384 nl=12, single-image prefill + 14-token greedy decode:
+- A0 (i=480):  RAM 224.8 MB, prefill 4.48 ms, decode 4.54 ms
+- A0p (i=670): RAM 224.8 MB, prefill 4.48 ms, decode 4.54 ms
+- A1 (i=472):  RAM 228.6 MB, prefill 53.15 ms, decode 698 ms
+- Δ A1 vs A0: RAM +1.7%, prefill +1081%, decode +1097%
+- CAVEAT: decode_ms is confounded by output length (random-init arms emit different token counts before EOS); prefill is the clean latency signal → A1 prefill ~11.8× slower (GDN sequential scan, eager, no compile). RAM flat at this tiny scale. These are the raw numbers W/V/ε get fixed from before submission; the honest read is A1 pays latency, saves nothing on RAM at 14M/14-token scale.
