@@ -59,3 +59,13 @@ random-init, d=384 nl=12, single-image prefill + 14-token greedy decode:
 - A1 (i=472):  RAM 228.6 MB, prefill 53.15 ms, decode 698 ms
 - Δ A1 vs A0: RAM +1.7%, prefill +1081%, decode +1097%
 - CAVEAT: decode_ms is confounded by output length (random-init arms emit different token counts before EOS); prefill is the clean latency signal → A1 prefill ~11.8× slower (GDN sequential scan, eager, no compile). RAM flat at this tiny scale. These are the raw numbers W/V/ε get fixed from before submission; the honest read is A1 pays latency, saves nothing on RAM at 14M/14-token scale.
+
+## Band comparison on unified dev pool + A0p control (night 11.12→12.12)
+
+Same data for both variants: REV minus fresh_test (batch 4 excluded from ALL training), sharpness-sorted, every-5th holdout.
+- locator bands (k∈{0,2} fix): sys 0.617 / dia 0.732 / pulse 0.550 (n=149, 4 frames dropped by locator)
+- fixed-window bands (0.60–0.98): sys 0.386 / dia 0.503 / pulse 0.843 (n=153)
+- old headline numbers (sys .837/dia .953/pulse .837) were measured on the old n≈50 holdout — optimistic; on the full dev pool fixed-window bands collapse on sys/dia
+- product: locator 0.248 vs fixed 0.164; locator wins sys+dia, fixed wins pulse
+- SELECTION RULE (declared before batch-4 eval, dev-only): per-band best on unified holdout → stack = bp_SYS_L + bp_DIA_L + bp_PULSE_F; mixed product 0.381
+- A0p fine-tune control (§13): A0P HOLDOUT n=153 triple 0.111 (sys .183/dia .157/pulse .111) — dense arm does not meaningfully generalize to real photos even after same fine-tune; hybrid FT comparison stands
