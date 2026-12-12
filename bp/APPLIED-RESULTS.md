@@ -69,3 +69,13 @@ Same data for both variants: REV minus fresh_test (batch 4 excluded from ALL tra
 - product: locator 0.248 vs fixed 0.164; locator wins sys+dia, fixed wins pulse
 - SELECTION RULE (declared before batch-4 eval, dev-only): per-band best on unified holdout → stack = bp_SYS_L + bp_DIA_L + bp_PULSE_F; mixed product 0.381
 - A0p fine-tune control (§13): A0P HOLDOUT n=153 triple 0.111 (sys .183/dia .157/pulse .111) — dense arm does not meaningfully generalize to real photos even after same fine-tune; hybrid FT comparison stands
+
+## BATCH 4 FINAL — §13 one-shot (12.12, stack frozen by sha256 before run)
+
+Stack v2: FT3 full (3 scales) + SYS_L/DIA_L valley-locator bands + PULSE_F window band, TTA majority vote (tie-break loglik). Harness eval_fresh2.py, hashes in stack_freeze_1212.txt committed BEFORE the run.
+
+- **n=139 frames (44 independent measurements), human-verified, never used in training**
+- **triple 0.511** (sys 0.683 / dia 0.676 / pulse 0.899); 64/139 frames missed, 4 locator failures (sys/dia forced wrong)
+- vs batch 3 fresh: 0.408 frame-level (only 5 measurements — statistically thin); vs dev triple 0.961 — the dev/fresh gap remains the headline applied-track finding
+- per-measurement view (44 coins): report per-measurement majority over frames of same triple — computed in prereg analysis, frame-level 0.511 is the frozen headline
+- NO iteration on this number; next step is prereg text only
