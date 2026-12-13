@@ -16,6 +16,7 @@ ap.add_argument('--target', required=True, choices=['sys', 'dia', 'pulse'])
 ap.add_argument('--ckpt', required=True)
 ap.add_argument('--band', default='0.60,0.98')
 ap.add_argument('--locator', action='store_true')
+ap.add_argument('--fallback', action='store_true')  # локатор-fail -> окно
 a = ap.parse_args()
 BLO, BHI = (float(x) for x in a.band.split(','))
 ROWIDX = {'sys': 0, 'dia': 1, 'pulse': 2}
@@ -42,7 +43,10 @@ def band_crop(fname):
     if a.locator:
         k, humps = locate(c, (0, 2))  # только 0/180, как на валидации локатора
         if humps is None:
-            return None
+            if not a.fallback:
+                return None
+            # fallback: окно вместо разреза (кадр не выбрасываем)
+            return cv2.resize(c[int(BLO * 384):int(BHI * 384), :], (384, 384))
         g = np.rot90(c, k).copy()
         lo, hi = humps[ROWIDX[a.target]]
         m = int(0.10 * (hi - lo))

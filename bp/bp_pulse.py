@@ -25,6 +25,7 @@ ap.add_argument('--out', default='bp_PULSE.pt')
 ap.add_argument('--target', default='pulse', choices=['sys', 'dia', 'pulse'])
 ap.add_argument('--band', default='0.60,0.98')
 ap.add_argument('--locator', action='store_true')  # valley row locator (§13)
+ap.add_argument('--persp', action='store_true')  # перспективная аугментация (v3)
 a = ap.parse_args()
 BLO, BHI = (float(x) for x in a.band.split(','))
 ROWIDX = {'sys': 0, 'dia': 1, 'pulse': 2}
@@ -87,6 +88,15 @@ def batch(sub, aug):
     for it in sub:
         c = it['crop']
         if aug:
+            if a.persp:  # лёгкий перспективный перекос (improve fresh-robustness)
+                j = 14
+                src = np.float32([[0, 0], [384, 0], [384, 384], [0, 384]])
+                dst = np.float32([[rng.randrange(j), rng.randrange(j)],
+                                  [384 - rng.randrange(j), rng.randrange(j)],
+                                  [384, 384], [0, 384]])
+                c = cv2.warpPerspective(
+                    c, cv2.getPerspectiveTransform(src, dst), (384, 384),
+                    borderMode=cv2.BORDER_REPLICATE)
             c = np.rot90(c, rng.randrange(4)).copy()
             s = rng.uniform(0.9, 1.0)
             c = cv2.warpAffine(c, cv2.getRotationMatrix2D(
