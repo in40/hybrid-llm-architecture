@@ -79,3 +79,22 @@ Stack v2: FT3 full (3 scales) + SYS_L/DIA_L valley-locator bands + PULSE_F windo
 - vs batch 3 fresh: 0.408 frame-level (only 5 measurements — statistically thin); vs dev triple 0.961 — the dev/fresh gap remains the headline applied-track finding
 - per-measurement view (44 coins): report per-measurement majority over frames of same triple — computed in prereg analysis, frame-level 0.511 is the frozen headline
 - NO iteration on this number; next step is prereg text only
+
+## v3 verdict: persp-aug NEGATIVE, fallback artifact, holdout fragility (night 13.12)
+
+Same-harness comparison (bp_band_eval, no fallback, identical split):
+- sys: SYS_L 0.617 → SYS_R (persp) 0.591 — no help
+- dia: DIA_L 0.732 → DIA_R 0.738 — noise
+- pulse: PULSE_F 0.843 → PULSE_R 0.843 — no change
+PERSP AUGMENTATION: NEGATIVE. Stack v3 keeps batch-4 checkpoints (SYS_L/DIA_L/PULSE_F).
+
+Fallback mystery resolved: bp_band_eval --fallback showed sys 0.617→0.876, but that is a
+HOLDOUT RESHUFFLE ARTIFACT — fallback adds locator-fail frames with window crops into the
+pool, sharpness-sort changes, every-5th split becomes a different test set. Fixed-split A/B
+(diag_fallback.py, same frames both arms): 0.846 → 0.817 with fallback — the 5 locator-fail
+frames stay wrong (window region ≠ row for sys). FALLBACK: NO BENEFIT, not adopted.
+
+METHODOLOGICAL FLAG: the sharpness-sorted every-5th dev holdout is pool-sensitive — same
+model scored 0.617/0.846/0.876 under three split variants. All future band comparisons MUST
+freeze the holdout frame list. Batch-4 fresh test (0.511, frozen) remains the authoritative
+number; batch-5 lever = multi-shot voting (≥5 frames/measurement), not single-frame tricks.
