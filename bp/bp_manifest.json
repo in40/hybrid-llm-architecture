@@ -1,0 +1,16 @@
+{
+ "train": {
+  "files": 20000,
+  "merkle": "34f779d64c7f299d50d6855fd23d84ced2c6cc251740e7777675a585a60d6ce9"
+ },
+ "synval": {
+  "files": 10000,
+  "merkle": "b27ffff19ce4b139b3864b78fdcda2eea4d3355562b332710b4d8a760d0ad53b"
+ },
+ "aug_config.json": "295bbdd40aca1c1e59a3f7056a29981eff7706350adafeda30e77aa9d057e823",
+ "bp_render2.py": "e60725180b43f544ce65e09ee8bebdf9fa20041eb38aec12ed36f2f90019503a",
+ "bp_config.py": "e3cd21d87f95a23b451b75b817a225a45bb21ef4a7329c3a1d151bf95fec3e54",
+ "bp_rows.py": "c22f5d099dd9bb9cf78f0138651c6bbd89465a0dc60ff5654ecedbf02b5280a3",
+ "bp_model.py": "b2d676537fe89b7debde2ed31e42e9ecf6092b656fb629adb282234b9f48b10a",
+ "bp_train.py": "ed401a178b85498a6339ee3aabc12e7fb0b1c36ceeaa6f29a12ca2a751cc54a6"
+}
