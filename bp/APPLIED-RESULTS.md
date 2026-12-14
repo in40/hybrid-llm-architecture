@@ -98,3 +98,13 @@ METHODOLOGICAL FLAG: the sharpness-sorted every-5th dev holdout is pool-sensitiv
 model scored 0.617/0.846/0.876 under three split variants. All future band comparisons MUST
 freeze the holdout frame list. Batch-4 fresh test (0.511, frozen) remains the authoritative
 number; batch-5 lever = multi-shot voting (≥5 frames/measurement), not single-frame tricks.
+
+## Row-detector (self-contained разметка вместо Qwen-bbox+локатор) — 14.12 night
+
+Одна U-Net 117k находит 3 строки цифр на исходном фото; псевдо-метки = bbox+локатор (741 dev-кадров, batch 4 исключён).
+- EVAL BUG пойман и исправлен по ходу: holdout был инвертирован (i%5 вместо i%5==0) — первые «99.7%/0.723» были на train-фреймах. Исправленные честные числа ниже.
+- **Локализация (holdout 149): 100% кадров с 3 строками, медианный IoU 0.741** (гейт >95% и >0.7 — пройден, запас тонкий: лишь 52.6% строк с IoU>0.7)
+- **End-to-end (строки row-det → полосные модели): sys 0.631 / dia 0.584 / pulse 0.409** против базовой цепочки bbox+локатор (0.617/0.732/0.843)
+- sys держится, dia −0.15 (бокс row-det рыхлее локаторного), pulse −0.43 (оконная PULSE_F несовместима с row-кропами: union-bbox аппроксимация окна не воспроизводит VLM-bbox)
+- **ВЕРДИКТ: в стек v3 пока НЕ идёт.** Qwen-bbox остаётся задекларированным front-end'ом. Следующая ставка (1 ночь): ретрейн полос на row-det-кропах (полосы учатся на том входе, который будут давать в рантайме) — тогда цепочка самосогласованна. Если и это не поднимет dia/pulse — Qwen-bbox остаётся с декларацией, row-det = future work.
+- Серия ставок на независимую разметку: rectification ✗, persp-aug ✗, fallback ✗ (артефакт), row-det: гейт ✓ / e2e ✗ — четыре попытки, живая гипотеза одна (полосы на row-кропах).

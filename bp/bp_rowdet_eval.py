@@ -20,7 +20,7 @@ model.load_state_dict(torch.load(os.path.join(BASE, 'bp_rowdet.pt'),
                                  map_location=dev))
 model.eval()
 
-hold = [f for i, f in enumerate(D.SAMPLES) if i % 5]
+hold = [f for i, f in enumerate(D.SAMPLES) if i % 5 == 0]  # НЕ train-фреймы
 print(f'holdout n={len(hold)}')
 
 

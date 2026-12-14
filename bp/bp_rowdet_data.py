@@ -85,19 +85,24 @@ def _moire(img, rng):
 
 
 def load_pair(fname, size=128, rng=None):
-    """-> (img[size,size] uint8, masks[3,size,size] float) или None."""
+    """-> (img[size,size] uint8, masks[3,size,size] float) или None.
+    Все операции после ресайза в 128x128 (быстро; базовые строки кэшируются)."""
     r = _row_cache.get(fname)
     if r is None:
-        arch = ARCH_IDX[fname]
-        r = _row_boxes(fname, arch)
-        if r is None:
+        rb = _row_boxes(fname, ARCH_IDX[fname])
+        if rb is None:
             return None
+        rows, (im0, H0, W0) = rb
+        r = (rows, (H0, W0))  # картинку не кэшируем — только геометрию
         _row_cache[fname] = r
-    rows, (im, H, W) = r
-    img = im.copy()
+    rows, (H, W) = r
+    im = np.array(Image.open(os.path.join(BASE, 'data/orig_jpg', fname))
+                  .convert('L'))
     masks = np.zeros((3, H, W), np.float32)
     for i, (x1, y1, x2, y2) in enumerate(rows):
         masks[i, int(y1):int(y2) + 1, int(x1):int(x2) + 1] = 1.0
+    img = cv2.resize(im, (size, size))
+    masks = np.stack([cv2.resize(m, (size, size)) for m in masks])
     if rng:
         if rng.random() < .5:
             img = _glare(img, rng)
@@ -107,15 +112,14 @@ def load_pair(fname, size=128, rng=None):
             img = cv2.GaussianBlur(img, (0, 0), rng.uniform(.5, 2.0))
         img = np.clip(img.astype(np.float32) * rng.uniform(.7, 1.3)
                       + rng.uniform(-25, 25), 0, 255).astype(np.uint8)
-        if rng.random() < .6:  # малый аффин: поворот ±8°, масштаб .85-1.15
-            ang = rng.uniform(-8, 8)
-            s = rng.uniform(.85, 1.15)
-            M = cv2.getRotationMatrix2D((W / 2, H / 2), ang, s)
-            img = cv2.warpAffine(img, M, (W, H), borderMode=cv2.BORDER_REPLICATE)
-            masks = np.stack([cv2.warpAffine(m, M, (W, H)) for m in masks])
-    out_img = cv2.resize(img, (size, size))
-    out_m = np.stack([cv2.resize(m, (size, size)) for m in masks])
-    return out_img, out_m
+        if rng.random() < .6:  # малый аффин уже в 128x128
+            ang, s = rng.uniform(-8, 8), rng.uniform(.85, 1.15)
+            M = cv2.getRotationMatrix2D((size / 2, size / 2), ang, s)
+            img = cv2.warpAffine(img, M, (size, size),
+                                 borderMode=cv2.BORDER_REPLICATE)
+            masks = np.stack([cv2.warpAffine(m, M, (size, size))
+                              for m in masks])
+    return img, masks
 
 
 _s = load_samples()
