@@ -25,6 +25,8 @@ ap.add_argument('--out', default='bp_PULSE.pt')
 ap.add_argument('--target', default='pulse', choices=['sys', 'dia', 'pulse'])
 ap.add_argument('--band', default='0.60,0.98')
 ap.add_argument('--locator', action='store_true')  # valley row locator (§13)
+ap.add_argument('--rowdet', action='store_true')  # кропы row-det (v3 стыковка)
+ap.add_argument('--rowdet_ckpt', default='bp_rowdet.pt')
 ap.add_argument('--persp', action='store_true')  # перспективная аугментация (v3)
 a = ap.parse_args()
 BLO, BHI = (float(x) for x in a.band.split(','))
@@ -41,10 +43,23 @@ try:  # замороженный тест §13 никогда не участв�
 except FileNotFoundError:
     FRESH = set()
 
+_rd_cache = {}
+if a.rowdet:
+    from bp_rowdet_crops import make_rowdet, predict_rows
+    RD = make_rowdet(a.rowdet_ckpt, dev)
+
 
 def band_crop(fname):
     im = np.array(Image.open(f"data/orig_jpg/{fname}").convert('L'))
     H, W = im.shape
+    if a.rowdet:
+        if fname not in _rd_cache:
+            _rd_cache[fname] = predict_rows(RD, im, dev)
+        boxes = _rd_cache[fname]
+        if boxes is None:
+            return None
+        x1, y1, x2, y2 = boxes[ROWIDX[a.target]]
+        return cv2.resize(im[int(y1):int(y2), int(x1):int(x2)], (384, 384))
     x1, y1, x2, y2 = ARCH[fname]['bbox']
     c = im[int(y1/1000*H):int(y2/1000*H), int(x1/1000*W):int(x2/1000*W)]
     c = cv2.resize(c, (384, 384))
@@ -88,6 +103,13 @@ def batch(sub, aug):
     for it in sub:
         c = it['crop']
         if aug:
+            if a.rowdet:  # джиттер краёв: имитация рыхлости бокса на чужих кадрах
+                h, w = c.shape
+                y1 = int(h * rng.uniform(0, .10))
+                y2 = h - int(h * rng.uniform(0, .10))
+                x1 = int(w * rng.uniform(0, .05))
+                x2 = w - int(w * rng.uniform(0, .05))
+                c = c[y1:y2, x1:x2]
             if a.persp:  # лёгкий перспективный перекос (improve fresh-robustness)
                 j = 14
                 src = np.float32([[0, 0], [384, 0], [384, 384], [0, 384]])

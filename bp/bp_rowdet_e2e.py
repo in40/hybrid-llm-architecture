@@ -16,6 +16,13 @@ from bp_unet import UNet3
 BASE = os.path.dirname(os.path.abspath(__file__))
 dev = 'cuda' if torch.cuda.is_available() else 'cpu'
 SIZE = 128
+import argparse
+ap = argparse.ArgumentParser()
+ap.add_argument('--sys', default='bp_SYS_L.pt')
+ap.add_argument('--dia', default='bp_DIA_L.pt')
+ap.add_argument('--pulse', default='bp_PULSE_F.pt')
+ap.add_argument('--pulse-row', action='store_true')  # pulse = строка 2, не окно
+a = ap.parse_args()
 
 rd = UNet3().to(dev)
 rd.load_state_dict(torch.load(os.path.join(BASE, 'bp_rowdet.pt'), map_location=dev))
@@ -29,8 +36,7 @@ def band(ckpt):
     return m
 
 
-M = {'sys': band('bp_SYS_L.pt'), 'dia': band('bp_DIA_L.pt'),
-     'pulse': band('bp_PULSE_F.pt')}
+M = {'sys': band(a.sys), 'dia': band(a.dia), 'pulse': band(a.pulse)}
 REV = json.load(open(os.path.join(BASE, 'data/labels_reviewed.json')))
 
 
@@ -79,7 +85,8 @@ for f in hold:
     for j, key in enumerate(('sys', 'dia', 'pulse')):
         x1, y1, x2, y2 = boxes[j]
         crop = im[int(y1):int(y2), int(x1):int(x2)]
-        if key == 'pulse':  # PULSE_F учтён окном от union-bbox
+        if key == 'pulse' and not a.pulse_row:
+            # PULSE_F учтён окном от union-bbox (старая цепочка)
             ux1 = min(b[0] for b in boxes); uy1 = min(b[1] for b in boxes)
             ux2 = max(b[2] for b in boxes); uy2 = max(b[3] for b in boxes)
             pad = 0.1 * (uy2 - uy1)
