@@ -22,6 +22,7 @@ ap.add_argument('--sys', default='bp_SYS_L.pt')
 ap.add_argument('--dia', default='bp_DIA_L.pt')
 ap.add_argument('--pulse', default='bp_PULSE_F.pt')
 ap.add_argument('--pulse-row', action='store_true')  # pulse = строка 2, не окно
+ap.add_argument('--pulse-stretch', type=float, default=1.0)  # верт. ×N для строки
 a = ap.parse_args()
 
 rd = UNet3().to(dev)
@@ -84,6 +85,9 @@ for f in hold:
         continue
     for j, key in enumerate(('sys', 'dia', 'pulse')):
         x1, y1, x2, y2 = boxes[j]
+        if key == 'pulse' and a.pulse_row and a.pulse_stretch != 1.0:
+            cy, hh = (y1 + y2) / 2, (y2 - y1) * a.pulse_stretch / 2
+            y1, y2 = max(0, cy - hh), min(H, cy + hh)
         crop = im[int(y1):int(y2), int(x1):int(x2)]
         if key == 'pulse' and not a.pulse_row:
             # PULSE_F учтён окном от union-bbox (старая цепочка)

@@ -26,6 +26,7 @@ ap.add_argument('--target', default='pulse', choices=['sys', 'dia', 'pulse'])
 ap.add_argument('--band', default='0.60,0.98')
 ap.add_argument('--locator', action='store_true')  # valley row locator (§13)
 ap.add_argument('--rowdet', action='store_true')  # кропы row-det (v3 стыковка)
+ap.add_argument('--rowstretch', type=float, default=1.0)  # верт. рамка строки ×N
 ap.add_argument('--rowdet_ckpt', default='bp_rowdet.pt')
 ap.add_argument('--persp', action='store_true')  # перспективная аугментация (v3)
 a = ap.parse_args()
@@ -59,6 +60,9 @@ def band_crop(fname):
         if boxes is None:
             return None
         x1, y1, x2, y2 = boxes[ROWIDX[a.target]]
+        if a.rowstretch != 1.0:  # вертикальное расширение рамки строки
+            cy, hh = (y1 + y2) / 2, (y2 - y1) * a.rowstretch / 2
+            y1, y2 = max(0, cy - hh), min(H, cy + hh)
         return cv2.resize(im[int(y1):int(y2), int(x1):int(x2)], (384, 384))
     x1, y1, x2, y2 = ARCH[fname]['bbox']
     c = im[int(y1/1000*H):int(y2/1000*H), int(x1/1000*W):int(x2/1000*W)]
