@@ -23,12 +23,23 @@ ap.add_argument('--dia', default='bp_DIA_L.pt')
 ap.add_argument('--pulse', default='bp_PULSE_F.pt')
 ap.add_argument('--pulse-row', action='store_true')  # pulse = строка 2, не окно
 ap.add_argument('--pulse-window', action='store_true')  # pulse = 4-й канал (окно)
+ap.add_argument('--pulse-unionwin', action='store_true')  # pulse: окно от union строк
+ap.add_argument('--rowdet', default='bp_rowdet.pt')
+ap.add_argument('--rowdet-win', default='')  # отдельная модель для окна (канал 3)
 ap.add_argument('--pulse-stretch', type=float, default=1.0)  # верт. ×N для строки
 a = ap.parse_args()
 
-rd = UNet3(n_out=4).to(dev)
-rd.load_state_dict(torch.load(os.path.join(BASE, 'bp_rowdet.pt'), map_location=dev))
+rd = UNet3(n_out=4 if (a.pulse_window and not a.rowdet_win) else 3).to(dev)
+rd.load_state_dict(torch.load(os.path.join(BASE, a.rowdet), map_location=dev))
 rd.eval()
+rdw, wch = None, 3
+if a.rowdet_win:
+    sd = torch.load(os.path.join(BASE, a.rowdet_win), map_location=dev)
+    n_out = sd['head.weight'].shape[0]
+    wch = 0 if n_out == 1 else 3  # 1ch windowdet или 4-й канал rowdet4
+    rdw = UNet3(n_out=n_out).to(dev)
+    rdw.load_state_dict(sd)
+    rdw.eval()
 
 
 def band(ckpt):
@@ -68,28 +79,40 @@ for f in hold:
                   .convert('L'))
     H, W = im.shape
     small = cv2.resize(im, (SIZE, SIZE))
-    with torch.no_grad():
-        m = torch.sigmoid(rd(torch.tensor(
-            small.astype(np.float32)[None, None] / 255,
-            device=dev))).cpu().numpy()[0]
-    boxes = []
-    nch = 4 if a.pulse_window else 3
-    for ch in range(nch):
-        mm = (m[ch] > 0.5).astype(np.uint8)
+    xt = torch.tensor(small.astype(np.float32)[None, None] / 255, device=dev)
+
+    def mask_boxes(msrc, ch):
+        mm = (msrc[ch] > 0.5).astype(np.uint8)
         if mm.sum() < 15:
-            boxes.append(None)
-            continue
+            return None
         ys, xs = np.where(mm > 0)
-        boxes.append((xs.min() / SIZE * W, ys.min() / SIZE * H,
-                      xs.max() / SIZE * W, ys.max() / SIZE * H))
-    pidx = 3 if a.pulse_window else 2
-    if boxes[0] is None or boxes[1] is None or boxes[pidx] is None:
+        return (xs.min() / SIZE * W, ys.min() / SIZE * H,
+                xs.max() / SIZE * W, ys.max() / SIZE * H)
+
+    with torch.no_grad():
+        m = torch.sigmoid(rd(xt)).cpu().numpy()[0]
+    b_sys, b_dia = mask_boxes(m, 0), mask_boxes(m, 1)
+    if a.pulse_window:
+        src = rdw if rdw is not None else rd
+        with torch.no_grad():
+            mw = torch.sigmoid(src(xt)).cpu().numpy()[0]
+        b_pulse = mask_boxes(mw, wch if rdw is not None else 3)
+    else:
+        b_pulse = mask_boxes(m, 2)
+    if b_sys is None or b_dia is None or b_pulse is None:
         n += 1
         continue
-    for key, j in (('sys', 0), ('dia', 1), ('pulse', pidx)):
-        x1, y1, x2, y2 = boxes[j]
+    for key, (x1, y1, x2, y2) in (('sys', b_sys), ('dia', b_dia),
+                                  ('pulse', b_pulse)):
         if key == 'pulse' and a.pulse_window:
-            crop = im[int(y1):int(y2), int(x1):int(x2)]  # 4-й канал = окно PULSE_F
+            crop = im[int(y1):int(y2), int(x1):int(x2)]  # предсказанное окно
+        elif key == 'pulse' and a.pulse_unionwin:
+            trio = (b_sys, b_dia, b_pulse)
+            ux1 = min(b[0] for b in trio); uy1 = min(b[1] for b in trio)
+            ux2 = max(b[2] for b in trio); uy2 = max(b[3] for b in trio)
+            uy1b = uy1 + 0.10 * (uy2 - uy1)  # то же, что bp_pulse --rowdet-unionwin
+            crop = im[int(uy1b + 0.60 * (uy2 - uy1b)):
+                       int(uy1b + 0.98 * (uy2 - uy1b)), int(ux1):int(ux2)]
         else:
             if key == 'pulse' and a.pulse_row and a.pulse_stretch != 1.0:
                 cy, hh = (y1 + y2) / 2, (y2 - y1) * a.pulse_stretch / 2
@@ -97,8 +120,9 @@ for f in hold:
             crop = im[int(y1):int(y2), int(x1):int(x2)]
             if key == 'pulse' and not a.pulse_row:
                 # PULSE_F учтён окном от union-bbox (старая цепочка)
-                ux1 = min(b[0] for b in boxes[:3]); uy1 = min(b[1] for b in boxes[:3])
-                ux2 = max(b[2] for b in boxes[:3]); uy2 = max(b[3] for b in boxes[:3])
+                trio = (b_sys, b_dia, b_pulse)
+                ux1 = min(b[0] for b in trio); uy1 = min(b[1] for b in trio)
+                ux2 = max(b[2] for b in trio); uy2 = max(b[3] for b in trio)
                 pad = 0.1 * (uy2 - uy1)
                 uy1 = max(0, uy1 - pad)
                 uy2 = min(H, uy2 + pad)

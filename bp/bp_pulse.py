@@ -26,6 +26,8 @@ ap.add_argument('--target', default='pulse', choices=['sys', 'dia', 'pulse'])
 ap.add_argument('--band', default='0.60,0.98')
 ap.add_argument('--locator', action='store_true')  # valley row locator (§13)
 ap.add_argument('--rowdet', action='store_true')  # кропы row-det (v3 стыковка)
+ap.add_argument('--rowdet4', action='store_true')  # 4ch row-det: pulse=окно (канал 3)
+ap.add_argument('--rowdet-unionwin', action='store_true')  # pulse: окно 0.60-0.98 от union строк
 ap.add_argument('--rowstretch', type=float, default=1.0)  # верт. рамка строки ×N
 ap.add_argument('--rowdet_ckpt', default='bp_rowdet.pt')
 ap.add_argument('--persp', action='store_true')  # перспективная аугментация (v3)
@@ -47,7 +49,7 @@ except FileNotFoundError:
 _rd_cache = {}
 if a.rowdet:
     from bp_rowdet_crops import make_rowdet, predict_rows
-    RD = make_rowdet(a.rowdet_ckpt, dev)
+    RD = make_rowdet(a.rowdet_ckpt, dev, n_out=4 if a.rowdet4 else 3)
 
 
 def band_crop(fname):
@@ -55,11 +57,21 @@ def band_crop(fname):
     H, W = im.shape
     if a.rowdet:
         if fname not in _rd_cache:
-            _rd_cache[fname] = predict_rows(RD, im, dev)
+            _rd_cache[fname] = predict_rows(RD, im, dev,
+                                            nch=4 if a.rowdet4 else 3)
         boxes = _rd_cache[fname]
         if boxes is None:
             return None
-        x1, y1, x2, y2 = boxes[ROWIDX[a.target]]
+        if a.rowdet_unionwin and a.target == 'pulse':
+            # своё окно: 0.60-0.98 от union трёх предсказанных строк
+            ux1 = min(b[0] for b in boxes); uy1 = min(b[1] for b in boxes)
+            ux2 = max(b[2] for b in boxes); uy2 = max(b[3] for b in boxes)
+            uy1b = uy1 + 0.10 * (uy2 - uy1)  # поле сверху union
+            return cv2.resize(im[int(uy1b + 0.60 * (uy2 - uy1b)):
+                                  int(uy1b + 0.98 * (uy2 - uy1b)),
+                                  int(ux1):int(ux2)], (384, 384))
+        idx = 3 if (a.rowdet4 and a.target == 'pulse') else ROWIDX[a.target]
+        x1, y1, x2, y2 = boxes[idx]
         if a.rowstretch != 1.0:  # вертикальное расширение рамки строки
             cy, hh = (y1 + y2) / 2, (y2 - y1) * a.rowstretch / 2
             y1, y2 = max(0, cy - hh), min(H, cy + hh)
