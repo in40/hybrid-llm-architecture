@@ -26,7 +26,7 @@ if a.device == 'cpu':
     torch.set_num_threads(2)
 dev = a.device
 
-model = UNet3().to(dev)
+model = UNet3(n_out=4).to(dev)
 print('params', sum(p.numel() for p in model.parameters()), 'device', dev)
 opt = torch.optim.Adam(model.parameters(), lr=a.lr)
 bce = nn.BCEWithLogitsLoss()

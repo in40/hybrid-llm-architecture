@@ -15,7 +15,7 @@ from bp_unet import UNet3
 BASE = os.path.dirname(os.path.abspath(__file__))
 SIZE = 128
 dev = 'cuda' if torch.cuda.is_available() else 'cpu'
-model = UNet3().to(dev)
+model = UNet3(n_out=4).to(dev)
 model.load_state_dict(torch.load(os.path.join(BASE, 'bp_rowdet.pt'),
                                  map_location=dev))
 model.eval()

@@ -22,10 +22,11 @@ ap.add_argument('--sys', default='bp_SYS_L.pt')
 ap.add_argument('--dia', default='bp_DIA_L.pt')
 ap.add_argument('--pulse', default='bp_PULSE_F.pt')
 ap.add_argument('--pulse-row', action='store_true')  # pulse = строка 2, не окно
+ap.add_argument('--pulse-window', action='store_true')  # pulse = 4-й канал (окно)
 ap.add_argument('--pulse-stretch', type=float, default=1.0)  # верт. ×N для строки
 a = ap.parse_args()
 
-rd = UNet3().to(dev)
+rd = UNet3(n_out=4).to(dev)
 rd.load_state_dict(torch.load(os.path.join(BASE, 'bp_rowdet.pt'), map_location=dev))
 rd.eval()
 
@@ -72,7 +73,8 @@ for f in hold:
             small.astype(np.float32)[None, None] / 255,
             device=dev))).cpu().numpy()[0]
     boxes = []
-    for ch in range(3):
+    nch = 4 if a.pulse_window else 3
+    for ch in range(nch):
         mm = (m[ch] > 0.5).astype(np.uint8)
         if mm.sum() < 15:
             boxes.append(None)
@@ -80,24 +82,28 @@ for f in hold:
         ys, xs = np.where(mm > 0)
         boxes.append((xs.min() / SIZE * W, ys.min() / SIZE * H,
                       xs.max() / SIZE * W, ys.max() / SIZE * H))
-    if any(b is None for b in boxes):
+    pidx = 3 if a.pulse_window else 2
+    if boxes[0] is None or boxes[1] is None or boxes[pidx] is None:
         n += 1
         continue
-    for j, key in enumerate(('sys', 'dia', 'pulse')):
+    for key, j in (('sys', 0), ('dia', 1), ('pulse', pidx)):
         x1, y1, x2, y2 = boxes[j]
-        if key == 'pulse' and a.pulse_row and a.pulse_stretch != 1.0:
-            cy, hh = (y1 + y2) / 2, (y2 - y1) * a.pulse_stretch / 2
-            y1, y2 = max(0, cy - hh), min(H, cy + hh)
-        crop = im[int(y1):int(y2), int(x1):int(x2)]
-        if key == 'pulse' and not a.pulse_row:
-            # PULSE_F учтён окном от union-bbox (старая цепочка)
-            ux1 = min(b[0] for b in boxes); uy1 = min(b[1] for b in boxes)
-            ux2 = max(b[2] for b in boxes); uy2 = max(b[3] for b in boxes)
-            pad = 0.1 * (uy2 - uy1)
-            uy1 = max(0, uy1 - pad)
-            uy2 = min(H, uy2 + pad)
-            crop = im[int(uy1 + 0.60 * (uy2 - uy1)):int(uy1 + 0.98 * (uy2 - uy1)),
-                      int(ux1):int(ux2)]
+        if key == 'pulse' and a.pulse_window:
+            crop = im[int(y1):int(y2), int(x1):int(x2)]  # 4-й канал = окно PULSE_F
+        else:
+            if key == 'pulse' and a.pulse_row and a.pulse_stretch != 1.0:
+                cy, hh = (y1 + y2) / 2, (y2 - y1) * a.pulse_stretch / 2
+                y1, y2 = max(0, cy - hh), min(H, cy + hh)
+            crop = im[int(y1):int(y2), int(x1):int(x2)]
+            if key == 'pulse' and not a.pulse_row:
+                # PULSE_F учтён окном от union-bbox (старая цепочка)
+                ux1 = min(b[0] for b in boxes[:3]); uy1 = min(b[1] for b in boxes[:3])
+                ux2 = max(b[2] for b in boxes[:3]); uy2 = max(b[3] for b in boxes[:3])
+                pad = 0.1 * (uy2 - uy1)
+                uy1 = max(0, uy1 - pad)
+                uy2 = min(H, uy2 + pad)
+                crop = im[int(uy1 + 0.60 * (uy2 - uy1)):int(uy1 + 0.98 * (uy2 - uy1)),
+                          int(ux1):int(ux2)]
         if crop.size == 0:
             continue
         ok[key] += read(M[key], crop) == rec[key]

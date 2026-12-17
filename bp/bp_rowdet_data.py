@@ -85,22 +85,29 @@ def _moire(img, rng):
 
 
 def load_pair(fname, size=128, rng=None):
-    """-> (img[size,size] uint8, masks[3,size,size] float) или None.
-    Все операции после ресайза в 128x128 (быстро; базовые строки кэшируются)."""
+    """-> (img[size,size] uint8, masks[4,size,size] float) или None.
+    Каналы 0-2: строки sys/dia/pulse; канал 3: pulse-окно 0.60-0.98 от bbox
+    (ровно то, что ест замороженная PULSE_F). Все операции после ресайза."""
     r = _row_cache.get(fname)
     if r is None:
         rb = _row_boxes(fname, ARCH_IDX[fname])
         if rb is None:
             return None
         rows, (im0, H0, W0) = rb
-        r = (rows, (H0, W0))  # картинку не кэшируем — только геометрию
+        bx1, by1, bx2, by2 = ARCH_IDX[fname]
+        px1, py1 = bx1 / 1000 * W0, by1 / 1000 * H0
+        px2, py2 = bx2 / 1000 * W0, by2 / 1000 * H0
+        win = (px1, py1 + 0.60 * (py2 - py1), px2, py1 + 0.98 * (py2 - py1))
+        r = (rows, (H0, W0), win)
         _row_cache[fname] = r
-    rows, (H, W) = r
+    rows, (H, W), win = r
     im = np.array(Image.open(os.path.join(BASE, 'data/orig_jpg', fname))
                   .convert('L'))
-    masks = np.zeros((3, H, W), np.float32)
+    masks = np.zeros((4, H, W), np.float32)
     for i, (x1, y1, x2, y2) in enumerate(rows):
         masks[i, int(y1):int(y2) + 1, int(x1):int(x2) + 1] = 1.0
+    wx1, wy1, wx2, wy2 = win
+    masks[3, int(wy1):int(wy2), int(wx1):int(wx2)] = 1.0
     img = cv2.resize(im, (size, size))
     masks = np.stack([cv2.resize(m, (size, size)) for m in masks])
     if rng:

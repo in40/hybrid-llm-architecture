@@ -10,9 +10,10 @@ def block(ci, co):
 
 
 class UNet3(nn.Module):
-    """вход 1×H×W (серое), выход 3 канала-маски (sys/dia/pulse строки)."""
+    """вход 1×H×W (серое), выход n_out каналов-масок
+    (3 строки sys/dia/pulse; 4-й канал = pulse-окно 0.60-0.98 от bbox)."""
 
-    def __init__(self, c=16):
+    def __init__(self, c=16, n_out=3):
         super().__init__()
         self.d1 = block(1, c)
         self.d2 = block(c, c * 2)
@@ -21,7 +22,7 @@ class UNet3(nn.Module):
         self.u2 = block(c * 4, c * 2)
         self.up1 = nn.ConvTranspose2d(c * 2, c, 2, stride=2)
         self.u1 = block(c * 2, c)
-        self.head = nn.Conv2d(c, 3, 1)
+        self.head = nn.Conv2d(c, n_out, 1)
 
     def forward(self, x):
         e1 = self.d1(x)

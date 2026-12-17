@@ -6,9 +6,9 @@ import torch
 SIZE = 128
 
 
-def make_rowdet(ckpt, dev):
+def make_rowdet(ckpt, dev, n_out=4):
     from bp_unet import UNet3
-    rd = UNet3().to(dev)
+    rd = UNet3(n_out=n_out).to(dev)
     rd.load_state_dict(torch.load(ckpt, map_location=dev))
     rd.eval()
     return rd
