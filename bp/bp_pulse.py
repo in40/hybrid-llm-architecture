@@ -30,6 +30,8 @@ ap.add_argument('--rowdet4', action='store_true')  # 4ch row-det: pulse=окно
 ap.add_argument('--rowdet-unionwin', action='store_true')  # pulse: окно 0.60-0.98 от union строк
 ap.add_argument('--pad', action='store_true')  # аспект-сохраняющий ресайз (padding)
 ap.add_argument('--jitter2', action='store_true')  # сильный джиттер рамок ±20%
+ap.add_argument('--ttaug', action='store_true')  # учить на всём ансамбле кропов
+TTAUG_SPEC = (0.9, 1.0, 1.2, 1.4, 1.7)  # состав вертикальных стретчей (calibrated 18.12)
 ap.add_argument('--rowstretch', type=float, default=1.0)  # верт. рамка строки ×N
 ap.add_argument('--rowdet_ckpt', default='bp_rowdet.pt')
 ap.add_argument('--persp', action='store_true')  # перспективная аугментация (v3)
@@ -108,6 +110,32 @@ def band_crop(fname):
     return cv2.resize(c[int(BLO * h):int(BHI * h), :], (384, 384))
 
 
+def band_crops(fname):
+    """--ttaug: список кропов ансамбля (стретчи 0.9..1.7 + unionwin)."""
+    if not (a.ttaug and a.rowdet):
+        c = band_crop(fname)
+        return [c] if c is not None else []
+    im = np.array(Image.open(f"data/orig_jpg/{fname}").convert('L'))
+    H, W = im.shape
+    if fname not in _rd_cache:
+        _rd_cache[fname] = predict_rows(RD, im, dev, nch=3)
+    boxes = _rd_cache[fname]
+    if boxes is None:
+        return []
+    x1, y1, x2, y2 = boxes[ROWIDX[a.target]]
+    out = []
+    for s in TTAUG_SPEC:
+        cy, hh = (y1 + y2) / 2, (y2 - y1) * s / 2
+        out.append(to384(im[int(max(0, cy - hh)):int(min(H, cy + hh)),
+                            int(x1):int(x2)]))
+    ux1 = min(b[0] for b in boxes); uy1 = min(b[1] for b in boxes)
+    ux2 = max(b[2] for b in boxes); uy2 = max(b[3] for b in boxes)
+    uy1b = uy1 + 0.10 * (uy2 - uy1)
+    out.append(to384(im[int(uy1b + 0.60 * (uy2 - uy1b)):
+                        int(uy1b + 0.98 * (uy2 - uy1b)), int(ux1):int(ux2)]))
+    return out
+
+
 items = []
 for f, rec in REV.items():
     if f in FRESH:  # замороженный тест §13 — никогда в тренинг
@@ -118,6 +146,7 @@ for f, rec in REV.items():
     if c is None:
         continue
     items.append({'f': f, 'crop': c, 'want': rec[a.target],
+                  'crops': band_crops(f),
                   'sharp': cv2.Laplacian(c, cv2.CV_32F).var()})
 items.sort(key=lambda it: -it['sharp'])
 hold = items[::5]
@@ -134,7 +163,8 @@ def to_t(c):
 def batch(sub, aug):
     xs, ys = [], []
     for it in sub:
-        c = it['crop']
+        c = rng.choice(it['crops']) if (a.ttaug and it.get('crops')) \
+            else it['crop']
         if aug:
             if a.rowdet:  # джиттер краёв: имитация рыхлости бокса на чужих кадрах
                 jv, jh = (.20, .10) if a.jitter2 else (.10, .05)
