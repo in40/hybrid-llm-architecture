@@ -3,6 +3,7 @@
 Pulse: из 3 строк собираем bbox (union+поле) -> окно 0.60-0.98 -> PULSE_F."""
 import json
 import os
+from collections import Counter
 
 import cv2
 import numpy as np
@@ -24,6 +25,8 @@ ap.add_argument('--pulse', default='bp_PULSE_F.pt')
 ap.add_argument('--pulse-row', action='store_true')  # pulse = строка 2, не окно
 ap.add_argument('--pulse-window', action='store_true')  # pulse = 4-й канал (окно)
 ap.add_argument('--pulse-unionwin', action='store_true')  # pulse: окно от union строк
+ap.add_argument('--pad', action='store_true')  # аспект-сохраняющий ресайз
+ap.add_argument('--pulse-tta', action='store_true')  # голосование кропов pulse
 ap.add_argument('--rowdet', default='bp_rowdet.pt')
 ap.add_argument('--rowdet-win', default='')  # отдельная модель для окна (канал 3)
 ap.add_argument('--pulse-stretch', type=float, default=1.0)  # верт. ×N для строки
@@ -53,9 +56,22 @@ M = {'sys': band(a.sys), 'dia': band(a.dia), 'pulse': band(a.pulse)}
 REV = json.load(open(os.path.join(BASE, 'data/labels_reviewed.json')))
 
 
+def to384(c):
+    if not a.pad:
+        return cv2.resize(c, (384, 384))
+    h, w = c.shape
+    s = 384 / max(h, w)
+    nh, nw = max(1, int(h * s)), max(1, int(w * s))
+    r = cv2.resize(c, (nw, nh))
+    out = np.full((384, 384), int(np.median(r)), np.uint8)
+    y0, x0 = (384 - nh) // 2, (384 - nw) // 2
+    out[y0:y0 + nh, x0:x0 + nw] = r
+    return out
+
+
 @torch.no_grad()
 def read(m, crop):
-    x = torch.tensor(cv2.resize(crop, (384, 384)).astype(np.float32)
+    x = torch.tensor(to384(crop).astype(np.float32)
                      [None, None] / 255.0, device=dev)
     inp = torch.tensor([[12]], device=dev)
     for _ in range(14):
@@ -102,32 +118,38 @@ for f in hold:
     if b_sys is None or b_dia is None or b_pulse is None:
         n += 1
         continue
-    for key, (x1, y1, x2, y2) in (('sys', b_sys), ('dia', b_dia),
-                                  ('pulse', b_pulse)):
-        if key == 'pulse' and a.pulse_window:
-            crop = im[int(y1):int(y2), int(x1):int(x2)]  # предсказанное окно
-        elif key == 'pulse' and a.pulse_unionwin:
-            trio = (b_sys, b_dia, b_pulse)
-            ux1 = min(b[0] for b in trio); uy1 = min(b[1] for b in trio)
-            ux2 = max(b[2] for b in trio); uy2 = max(b[3] for b in trio)
-            uy1b = uy1 + 0.10 * (uy2 - uy1)  # то же, что bp_pulse --rowdet-unionwin
-            crop = im[int(uy1b + 0.60 * (uy2 - uy1b)):
-                       int(uy1b + 0.98 * (uy2 - uy1b)), int(ux1):int(ux2)]
+    trio = (b_sys, b_dia, b_pulse)
+    ux1 = min(b[0] for b in trio); uy1 = min(b[1] for b in trio)
+    ux2 = max(b[2] for b in trio); uy2 = max(b[3] for b in trio)
+
+    def unionwin():
+        uy1b = uy1 + 0.10 * (uy2 - uy1)
+        return im[int(uy1b + 0.60 * (uy2 - uy1b)):
+                   int(uy1b + 0.98 * (uy2 - uy1b)), int(ux1):int(ux2)]
+
+    def rowcrop(box, stretch=1.0):
+        x1, y1, x2, y2 = box
+        if stretch != 1.0:
+            cy, hh = (y1 + y2) / 2, (y2 - y1) * stretch / 2
+            y1, y2 = max(0, cy - hh), min(H, cy + hh)
+        return im[int(y1):int(y2), int(x1):int(x2)]
+
+    for key, box in (('sys', b_sys), ('dia', b_dia), ('pulse', b_pulse)):
+        if key != 'pulse':
+            crop = rowcrop(box)
+        elif a.pulse_window:
+            crop = rowcrop(box)  # box уже предсказанное окно
+        elif a.pulse_unionwin:
+            crop = unionwin()
+        elif a.pulse_tta:
+            crops = [rowcrop(box), rowcrop(box, 1.4), unionwin()]
+            votes = Counter(read(M['pulse'], c) for c in crops if c.size)
+            crop = None
+            got = votes.most_common(1)[0][0] if votes else -1
+            ok['pulse'] += got == rec['pulse']
+            continue
         else:
-            if key == 'pulse' and a.pulse_row and a.pulse_stretch != 1.0:
-                cy, hh = (y1 + y2) / 2, (y2 - y1) * a.pulse_stretch / 2
-                y1, y2 = max(0, cy - hh), min(H, cy + hh)
-            crop = im[int(y1):int(y2), int(x1):int(x2)]
-            if key == 'pulse' and not a.pulse_row:
-                # PULSE_F учтён окном от union-bbox (старая цепочка)
-                trio = (b_sys, b_dia, b_pulse)
-                ux1 = min(b[0] for b in trio); uy1 = min(b[1] for b in trio)
-                ux2 = max(b[2] for b in trio); uy2 = max(b[3] for b in trio)
-                pad = 0.1 * (uy2 - uy1)
-                uy1 = max(0, uy1 - pad)
-                uy2 = min(H, uy2 + pad)
-                crop = im[int(uy1 + 0.60 * (uy2 - uy1)):int(uy1 + 0.98 * (uy2 - uy1)),
-                          int(ux1):int(ux2)]
+            crop = rowcrop(box)
         if crop.size == 0:
             continue
         ok[key] += read(M[key], crop) == rec[key]

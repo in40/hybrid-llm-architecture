@@ -28,6 +28,8 @@ ap.add_argument('--locator', action='store_true')  # valley row locator (§13)
 ap.add_argument('--rowdet', action='store_true')  # кропы row-det (v3 стыковка)
 ap.add_argument('--rowdet4', action='store_true')  # 4ch row-det: pulse=окно (канал 3)
 ap.add_argument('--rowdet-unionwin', action='store_true')  # pulse: окно 0.60-0.98 от union строк
+ap.add_argument('--pad', action='store_true')  # аспект-сохраняющий ресайз (padding)
+ap.add_argument('--jitter2', action='store_true')  # сильный джиттер рамок ±20%
 ap.add_argument('--rowstretch', type=float, default=1.0)  # верт. рамка строки ×N
 ap.add_argument('--rowdet_ckpt', default='bp_rowdet.pt')
 ap.add_argument('--persp', action='store_true')  # перспективная аугментация (v3)
@@ -50,6 +52,21 @@ _rd_cache = {}
 if a.rowdet:
     from bp_rowdet_crops import make_rowdet, predict_rows
     RD = make_rowdet(a.rowdet_ckpt, dev, n_out=4 if a.rowdet4 else 3)
+
+
+def to384(c):
+    """--pad: сохранить пропорции, добить фоном (стандарт OCR-pipeline);
+    иначе — классический стрейч 384x384."""
+    if not a.pad:
+        return cv2.resize(c, (384, 384))
+    h, w = c.shape
+    s = 384 / max(h, w)
+    nh, nw = max(1, int(h * s)), max(1, int(w * s))
+    r = cv2.resize(c, (nw, nh))
+    out = np.full((384, 384), int(np.median(r)), np.uint8)
+    y0, x0 = (384 - nh) // 2, (384 - nw) // 2
+    out[y0:y0 + nh, x0:x0 + nw] = r
+    return out
 
 
 def band_crop(fname):
@@ -75,7 +92,7 @@ def band_crop(fname):
         if a.rowstretch != 1.0:  # вертикальное расширение рамки строки
             cy, hh = (y1 + y2) / 2, (y2 - y1) * a.rowstretch / 2
             y1, y2 = max(0, cy - hh), min(H, cy + hh)
-        return cv2.resize(im[int(y1):int(y2), int(x1):int(x2)], (384, 384))
+        return to384(im[int(y1):int(y2), int(x1):int(x2)])
     x1, y1, x2, y2 = ARCH[fname]['bbox']
     c = im[int(y1/1000*H):int(y2/1000*H), int(x1/1000*W):int(x2/1000*W)]
     c = cv2.resize(c, (384, 384))
@@ -120,11 +137,12 @@ def batch(sub, aug):
         c = it['crop']
         if aug:
             if a.rowdet:  # джиттер краёв: имитация рыхлости бокса на чужих кадрах
+                jv, jh = (.20, .10) if a.jitter2 else (.10, .05)
                 h, w = c.shape
-                y1 = int(h * rng.uniform(0, .10))
-                y2 = h - int(h * rng.uniform(0, .10))
-                x1 = int(w * rng.uniform(0, .05))
-                x2 = w - int(w * rng.uniform(0, .05))
+                y1 = int(h * rng.uniform(0, jv))
+                y2 = h - int(h * rng.uniform(0, jv))
+                x1 = int(w * rng.uniform(0, jh))
+                x2 = w - int(w * rng.uniform(0, jh))
                 c = c[y1:y2, x1:x2]
             if a.persp:  # лёгкий перспективный перекос (improve fresh-robustness)
                 j = 14
