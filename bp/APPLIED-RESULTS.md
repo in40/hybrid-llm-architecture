@@ -145,3 +145,16 @@ Dedicated 1ch windowdet (loss 0.276) + frozen PULSE_F: e2e sys 0.872 / dia 0.826
 | 4ch окно (интерференция строк) | 0.329 |
 
 Пер-канальный шлюз (≥ база −0.05) pulse не пройден ни в одном варианте. НО: **сводный triple-product self-contained стека (row-det + SYS_RD + DIA_RD + PULSE_RD) = 0.872·0.826·0.711 ≈ 0.512 против 0.617·0.732·0.843 ≈ 0.381 у базовой цепочки с Qwen** — рост +34% за счёт sys/dia. Решение о стеке v3 (принять self-contained с pulse 0.711 / ещё ночь ансамблирования pulse / гибрид) — за пользователем.
+
+## pulse2 grid (18-19.12, web-research-driven): TTA voting — лучший self-contained pulse
+
+Честный e2e (holdout 149), sys/dia = SYS_RD/DIA_RD (stretch-тренинг):
+| эксперимент | sys | dia | pulse |
+| EXP1 pad | 0.691* | 0.718* | 0.564 |
+| EXP2 jitter±20 | 0.872 | 0.826 | 0.638 |
+| EXP3 pad+jitter2 | 0.691* | 0.718* | 0.443 |
+| EXP4 TTA-voting (без ретрейна) | 0.872 | 0.826 | **0.745** |
+* артефакт дизайна: --pad в e2e применился к SYS_RD/DIA_RD, обученным со стретчем — mismatch, не вина pad как такового; но и pulse-полоса, обученная с pad, хуже (0.564 < 0.711) — гипотеза padding для нашей задачи не подтвердилась.
+- jitter±20 ухудшил pulse (0.638) — наш ±10 уже оптимален;
+- **TTA-голосование (тесная строка / ×1.4 / union-окно) дало +0.034 → 0.745** — лучший self-contained pulse; шлюз 0.793 всё ещё не взят (−0.048).
+- Текущий лучший автономный стек: row-det + SYS_RD + DIA_RD + PULSE_RD + TTA → triple-product 0.872·0.826·0.745 ≈ **0.537 против 0.381** базовой цепочки с Qwen (+41%).
